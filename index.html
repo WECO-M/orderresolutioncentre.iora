@@ -735,6 +735,14 @@ html.pro[data-theme="dark"] h2{color:#e9ecf3}
 .sw.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #14213d!important}
 :root[data-theme="dark"] .sw.on{box-shadow:0 0 0 2px #121725,0 0 0 4px #e9ecf3!important}
 
+/* FLAT avatars + swatches (28 Dec, user: no 3D, clean colours) — overrides the owner v2 look */
+.av-owner{background:#e4572e!important;animation:none!important;text-shadow:none!important;box-shadow:none!important}
+.av-owner::before{content:none!important}
+.av-owner::after{content:"★";position:absolute;right:-4px;top:-4px;width:14px;height:14px;border-radius:50%;background:#14213d;color:#fff;font-size:8px;line-height:14px;text-align:center;box-shadow:0 0 0 1.5px var(--card)}
+.sw{box-shadow:none!important;transform:none!important}
+.sw.owner{background:#e4572e!important}
+.sw.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)!important}
+
 </style>
 </head>
 <body class="out">
@@ -1222,7 +1230,7 @@ function userDrawer(roles){const d=S.ued,isNew=d.i<0,self=!isNew&&USERS[d.i]===S
   <div class="row" style="margin-top:16px;flex-wrap:wrap"><button class="btn pri" data-act="usave">${isNew?'Create account':'Save'}</button>${isNew?'':`<button class="btn" data-act="ureset">Send password reset</button>${self?'':`<button class="btn no" data-act="uremove">${d.rm?'Click again to remove access':'Remove access'}</button>`}`}</div>
   ${d.err?`<div class="m-err">${esc(d.err)}</div>`:''}${d.needEv&&S.me&&S.me.em===OWNER?`<div class="row" style="margin-top:8px"><button class="btn" data-act="uforce">Approve anyway (owner)</button></div>`:''}${d.ok?`<div class="m-ok">${esc(d.ok)}</div>`:''}
   <p class="small mut" style="margin-top:14px">Every change is written to the history log.</p></div></div>`}
-const COLORS=['#14213d','#3d5a80','#2f6f73','#5f7f63','#a8643f','#b88a3e','#7a5468','#4a4e57'],OWNER_COL='owner';
+const COLORS=['#2563eb','#0ea5e9','#14b8a6','#22c55e','#f59e0b','#ec4899','#8b5cf6','#64748b'],OWNER_COL='owner';
 const avBg=c=>c===OWNER_COL?'':(c||'#14213d');
 const PY='(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uai|uan|ai|ei|ao|ou|an|en|in|un|ia|ie|iu|ua|uo|ue|ui|er|a|o|e|i|u|v)';
 function initials(n,ov){if(ov)return String(ov).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3)||'?';const w=String(n||'').trim().split(/\s+/).filter(Boolean);if(!w.length)return '?';if(w.length>1)return (w[0][0]+w[w.length-1][0]).toUpperCase();const s=w[0],cm=s.slice(1).search(/[A-Z]/);if(cm>=0)return (s[0]+s[cm+1]).toUpperCase();const m=s.toLowerCase().match(new RegExp('^('+PY+')('+PY+')$'));if(m&&m[1].length>=3&&m[2].length>=3)return (m[1][0]+m[2][0]).toUpperCase();return (s.length<=3?s[0]+s[s.length-1]:s.slice(0,2)).toUpperCase()}
