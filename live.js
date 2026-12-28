@@ -287,10 +287,9 @@
   /* ---------------- my profile, password, history log ---------------- */
   ACT.saveprofile = function () {
     const n = (($('pfName') || {}).value || '').trim().slice(0, 80);
-    const ini = (($("pfIni") || {}).value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
     if (!n) return;
-    S.me.n = n; S.me.ini = ini; sysLog("Updated own profile.");
-    if (!TEST) db.collection('users').doc(uid).update({ name: n, color: S.color, ini: ini }).catch(e => console.warn(e));
+    S.me.n = n; sysLog("Updated own profile.");
+    if (!TEST) db.collection('users').doc(uid).update({ name: n, color: S.color }).catch(e => console.warn(e));
   };
   ACT.pwreset = function () { if (!TEST) auth.sendPasswordResetEmail(S.me.em).catch(() => {}); S.unote = 'A password reset link was sent to ' + mask(S.me.em) + '.'; sysLog('Asked for a password reset email.'); };
   ACT.openlog = function () {
