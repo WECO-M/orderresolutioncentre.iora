@@ -9,5 +9,5 @@ window.ORC_CONFIG = {
     projectId: 'orderresolutioncentre-iora', appId: '1:386500532592:web:99f6f625e7f850ef9c17b5',
     messagingSenderId: '386500532592', storageBucket: 'orderresolutioncentre-iora.firebasestorage.app'
   },
-  backendUrl: ''
+  backendUrl: 'https://script.google.com/macros/s/AKfycbzu9l2JpEx5NRu-u0xlevUdyxo_gxNpd7HXjsYaJA9QZZSSc3UmhgGs4ZL7O38GhZc/exec'
 };
