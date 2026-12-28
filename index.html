@@ -1158,10 +1158,10 @@ function loginHtml(){
   const brand=`<div class="lx-brand">${LOGO}<div><b>Order Resolution Centre</b><span>IORA Group</span></div></div>`;
   return `<div class="lx"><aside class="lx-l">${brand}
     <div class="lx-h"><h1>No order left <em>in limbo.</em></h1></div>
-    <div class="dk" aria-hidden="true"><div class="dk-top"><b>Exception docket</b><i>SG · MY</i></div>
+    <div class="dk" aria-hidden="true"><div class="dk-top"><b>Exception docket</b></div>
       <ol>${T.map(t=>`<li><span class="nm">${t[0]}<span class="who">${t[1]}</span></span><span class="tk">${tick}</span></li>`).join('')}</ol>
       <div class="dk-stamp">RESOLVED</div></div>
-    <div class="lx-foot"><div><span>iORA</span><span>SANS &amp; SANS</span><span>TRT</span><span>MONOLOQ</span></div><div><span>Singapore</span><span>Malaysia</span></div></div>
+    <div class="lx-foot"><span>IORA Group</span></div>
   </aside>
   <div class="lx-r"><div class="lx-in"><div class="lx-mob">${brand}</div>
     ${['signin','signup','reset'].includes(S.lm)?`<div class="lx-eye">${{signin:'Staff sign-in',signup:'New account',reset:'Password help'}[S.lm]}</div>`:''}
