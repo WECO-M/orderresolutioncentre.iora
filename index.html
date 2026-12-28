@@ -752,6 +752,8 @@ html.pro[data-theme="dark"] .banner.g-navy .bi,html.pro[data-theme="dark"] .ni.c
 .sw.owner::after{color:#d4a72c!important}
 .sw.owner.on{box-shadow:inset 0 0 0 3px #c8102e,0 0 0 2px var(--card),0 0 0 4px var(--ink)!important}
 
+.wh-row{cursor:pointer}.wh-row td:nth-child(2) b{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.wh-row:focus-visible{outline:2px solid var(--coral);outline-offset:-2px}
 </style>
 </head>
 <body class="out">
@@ -1018,7 +1020,7 @@ function vWarehouse(){
     <div class="row"><button class="btn pri" data-act="add" ${S.addBusy?'disabled':''}>${S.addBusy?'Checking Shopify…':'Send to Merchandiser'}</button><button class="btn" data-act="form">Cancel</button></div>
     ${S.addMsg?`<div class="${S.addOk?'m-ok':'m-err'}">${esc(S.addMsg)}</div>`:''}</div>`:''}
   <div class="card tw" style="padding:4px"><table class="wt"><thead><tr><th>Date</th><th>Order</th><th>Item</th><th>EPC</th><th class="num">Qty</th><th>Brand</th><th>Status</th><th>Merchandiser remark</th><th>Inventory remark</th><th>Proceed</th><th>Refund</th><th>To do</th></tr></thead><tbody>
-  ${rows.map(c=>{const r=whReason(c);return `<tr><td>${c.date}</td><td><b>${esc(c.order)}</b></td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td class="num">${bad(c).q}</td><td>${brand(c)}</td><td>${chip(r[0],r[1])}${r[2]?`<span class="small clip" title="${esc(r[2])}">${esc(r[2])}</span>`:''}</td><td>${rmk(c.mdRemark)}</td><td>${rmk(c.invRemark)}</td><td>${whProceed(c)}</td><td>${whRefund(c)}</td><td>${c.stage==='search'?`<button class="btn sm ok" data-act="found" data-id="${c.id}">Found</button> <button class="btn sm no" data-act="notfound" data-id="${c.id}">Not found</button>`:r[0]==='PACK'?`<button class="btn sm ok" data-act="packed" data-id="${c.id}">Done</button>`:r[0]==='FOLLOW UP'?`<div class="td-stack"><button class="btn sm ok" data-act="tarrived" data-id="${c.id}">Arrived, packed</button><button class="btn sm no" data-act="tfail" data-id="${c.id}">Store can't send</button></div>`:c.stage==='done'?'<span class="mut small">closed</span>':'<span class="mut small">wait</span>'}${canDel()&&DEL_OK.includes(c.stage)?` <button class="btn sm no" data-act="cdelask" data-id="${c.id}" title="Delete an order keyed in by mistake">Delete</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="12" class="mut ctr" style="padding:22px">Nothing here.</td></tr>'}
+  ${rows.map(c=>{const r=whReason(c);return `<tr class="wh-row" data-act="open" data-id="${c.id}" tabindex="0" title="Click to open this order"><td>${c.date}</td><td><b>${esc(c.order)}</b></td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td class="num">${bad(c).q}</td><td>${brand(c)}</td><td>${chip(r[0],r[1])}${r[2]?`<span class="small clip" title="${esc(r[2])}">${esc(r[2])}</span>`:''}</td><td>${rmk(c.mdRemark)}</td><td>${rmk(c.invRemark)}</td><td>${whProceed(c)}</td><td>${whRefund(c)}</td><td>${c.stage==='search'?`<button class="btn sm ok" data-act="found" data-id="${c.id}">Found</button> <button class="btn sm no" data-act="notfound" data-id="${c.id}">Not found</button>`:r[0]==='PACK'?`<button class="btn sm ok" data-act="packed" data-id="${c.id}">Done</button>`:r[0]==='FOLLOW UP'?`<div class="td-stack"><button class="btn sm ok" data-act="tarrived" data-id="${c.id}">Arrived, packed</button><button class="btn sm no" data-act="tfail" data-id="${c.id}">Store can't send</button></div>`:c.stage==='done'?'<span class="mut small">closed</span>':'<span class="mut small">wait</span>'}</td></tr>`}).join('')||'<tr><td colspan="12" class="mut ctr" style="padding:22px">Nothing here.</td></tr>'}
   </tbody></table></div><p class="small mut">Every order you reported stays on this list, also after it was passed to another department. "Not found" sends it to the Merchandiser and Inventory to follow up.</p>`;
 }
 
@@ -1266,10 +1268,10 @@ function detailModal(c){
   <div class="grid" style="grid-template-columns:1fr 1fr"><label class="f">Move to<select id="mvStep"><option value="">Choose a step</option><option value="merch">Stock check (Merchandiser)</option><option value="search">Warehouse search</option><option value="cs">Customer Service, ask the customer again</option></select></label>
   <label class="f">Reason<select id="mvWhy"><option>Customer changed their mind</option><option>Store or warehouse found the item</option><option>Need to order from another store</option><option>Refund failed</option><option>Entered by mistake</option></select></label></div>
   <label class="f">Note<input id="mvNote" placeholder="Optional"></label><button class="btn pri" data-act="move" data-id="${c.id}">Save change</button>`}
+  <h2>History</h2>${timeline(c)}
   ${canDel()&&DEL_OK.includes(c.stage)?`<h2>Delete this order</h2><p class="small mut" style="margin-top:0">For an order the warehouse keyed in by mistake, before any refund or store credit. It is removed for everyone and written to the History log.</p>
   <div class="row" style="flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1;min-width:220px">Reason<select id="delWhy"><option>Entered by mistake</option><option>Wrong order number</option><option>Duplicate entry</option><option>Item was found and packed</option><option>Other</option></select></label>${S.cdel===c.id?'':`<button class="btn no" data-act="cdel" data-id="${c.id}">Delete this order</button>`}</div>
-  ${S.cdel===c.id?`<div class="m-err" style="margin-top:12px;padding:14px 16px"><b>Delete ${esc(c.order)} permanently?</b><br>This cannot be undone. The order, its items and its history are removed from the dashboard for everyone. Shopify is not changed. Your name, the reason and the time are written to the History log.<div class="row" style="margin-top:12px;gap:8px"><button class="btn no" data-act="cdel" data-id="${c.id}">Yes, delete permanently</button><button class="btn" data-act="cdelno" data-id="${c.id}">Cancel</button></div></div>`:''}`:''}
-  <h2>History</h2>${timeline(c)}</div></div>`;
+  ${S.cdel===c.id?`<div class="m-err del-warn" style="margin-top:12px;padding:14px 16px"><b>Delete ${esc(c.order)} permanently?</b><br>This cannot be undone. The order, its items and its history are removed from the dashboard for everyone. Shopify is not changed. Your name, the reason and the time are written to the History log.<div class="row" style="margin-top:12px;gap:8px"><button class="btn no" data-act="cdel" data-id="${c.id}">Yes, delete permanently</button><button class="btn" data-act="cdelno" data-id="${c.id}">Cancel</button></div></div>`:''}`:''}</div></div>`;
 }
 
 function routeSvg(){
@@ -1463,11 +1465,10 @@ const ACT={
   add(){const o=val('fOrder'),s=val('fSku'),e=val('fEpc'),r=val('fReason');if(!o||!s)return false;
     const c={id:Date.now(),cty:S.cty,brand:'iORA',order:o,date:TODAY,age:0,channel:'Online store',cust:'(from Shopify)',phone:'(from Shopify)',email:'(from Shopify)',pay:'(from Shopify)',items:[{sku:s,d:'Details come from Shopify',q:1,p:0,disc:0}],bad:0,reason:r,stage:'merch',contacts:[],ship:0,shopify:0,market:0,locs:[['Warehouse (H)',0]],inv:{status:'Open',clue:''},epc:{id:e||'(no tag scanned)',hist:[]},log:[]};
     CASES.unshift(c);log(c,'Warehouse','Reported: '+r.toLowerCase()+'.');S.form=false},
-  open(c){$('modal').innerHTML=detailModal(c);return false},
-  close(){$('modal').innerHTML='';return false},
-  cdelask(c){if(!c||!canDel())return false;S.cdel=null;$('modal').innerHTML=detailModal(c);const d=$('delWhy');if(d){d.scrollIntoView({block:'center'});d.focus()}return false},
-  cdelno(c){S.cdel=null;if(c)$('modal').innerHTML=detailModal(c);return false},
-  cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){S.cdelWhy=(($('delWhy')||{}).value||'Entered by mistake');S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=S.cdelWhy;sw.disabled=true}return false}
+  open(c){if(!c||String(getSelection()))return false;S.cdel=null;$('modal').innerHTML=detailModal(c);return false},
+  close(){S.cdel=null;$('modal').innerHTML='';return false},
+  cdelno(c){S.cdel=null;if(c)$('modal').innerHTML=detailModal(c);const d=$('delWhy');if(d)d.scrollIntoView({block:'center'});return false},
+  cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){S.cdelWhy=(($('delWhy')||{}).value||'Entered by mistake');S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=S.cdelWhy;sw.disabled=true}const wb=document.querySelector('#modal .del-warn');if(wb)wb.scrollIntoView({block:'center'});return false}
     const why=S.cdelWhy||'Entered by mistake';CASES.splice(CASES.indexOf(c),1);AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x:'Deleted this order permanently ('+why+'). Item '+(bad(c)?bad(c).sku:'')+', was at: '+STAGE[c.stage].t+'.',o:c.order,cty:c.cty});S.cdel=null;$('modal').innerHTML=''},
   sel(c){S.sel[S.tab]=c.id},
   tosearch(c){const l=val('loc');if(!l){$('loc').focus();return false}const rm=val('mdRem');c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
@@ -1556,6 +1557,7 @@ document.addEventListener('keydown',e=>{const t=e.target;if(!t.classList||!t.cla
 document.addEventListener('focusin',e=>{const t=e.target;if(t.classList&&t.classList.contains('otp-d'))setTimeout(()=>t.select&&t.select(),0)});
 setInterval(()=>{if(S.lm!=='code'||!S.cg||S.cg.busy)return;const el=$('otpLeft');if(el){const l=Math.max(0,60-Math.floor((Date.now()-S.cg.sent)/1000));if(l>0){el.textContent=String(Math.floor(l/60)).padStart(2,'0')+':'+String(l%60).padStart(2,'0');}else render()}
   const a=document.activeElement;if(!a||a===document.body){const f=[...document.querySelectorAll('.otp-d')].find(x=>!x.value)||document.querySelector('.otp-d:last-child');f&&f.focus()}},1000);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('wh-row'))e.target.click()});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const fm=e.target.closest&&e.target.closest('form[data-form]');if(!fm)return;e.preventDefault();if(ACT[fm.dataset.form]()!==false)render()});
 document.addEventListener('input',e=>{const ue=e.target.dataset&&e.target.dataset.ue;if(ue&&S.ued&&e.target.tagName==='INPUT'){S.ued[ue]=e.target.value;return}const x=e.target.dataset&&e.target.dataset.xs;if(x){const c=get(x);c.draft.exch=e.target.value;$('xres').innerHTML=xRes(c);return}
   const k=e.target.dataset&&e.target.dataset.live;if(k){S[k]=e.target.value;$('res-'+k).innerHTML=finderRes(k)}});
