@@ -720,6 +720,15 @@ html.pro[data-theme="dark"] h2{color:#e9ecf3}
 
 :root[data-theme="dark"] .lx-r label.f input{background:#121725}
 
+/* owner avatar v2 (28 Dec): gold shimmer + turning ring + star */
+.av-owner{position:relative;overflow:visible!important;background:linear-gradient(120deg,#c8452a 0%,#e4572e 25%,#f2a541 50%,#ffd98a 60%,#f2a541 70%,#e4572e 100%)!important;background-size:250% 100%!important;animation:ownShine 4s ease-in-out infinite;color:#fff!important;text-shadow:0 1px 1px rgba(110,40,10,.45);box-shadow:none!important;isolation:isolate}
+.av-owner::before{content:"";position:absolute;inset:-3.5px;border-radius:50%;background:conic-gradient(from 0deg,#ffd98a,#e4572e,#14213d,#f2a541,#ffd98a);z-index:-1;animation:ownSpin 6s linear infinite;-webkit-mask:radial-gradient(circle,transparent calc(50% - 2.5px),#000 calc(50% - 2px));mask:radial-gradient(circle,transparent calc(50% - 2.5px),#000 calc(50% - 2px))}
+.av-owner::after{content:"★";position:absolute;right:-5px;top:-6px;width:15px;height:15px;border-radius:50%;background:#14213d;color:#ffd98a;font-size:9px;line-height:15px;text-align:center;box-shadow:0 0 0 1.5px #fff;text-shadow:none}
+@keyframes ownShine{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes ownSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.av-owner,.av-owner::before{animation:none}}
+.sw.owner{background:linear-gradient(120deg,#e4572e,#f2a541,#ffd98a)!important}
+
 </style>
 </head>
 <body class="out">
