@@ -243,6 +243,14 @@
   ['click', 'change'].forEach(ev => document.addEventListener(ev, () => setTimeout(sync, 0)));
   document.addEventListener('keydown', e => { if (e.key === 'Enter') setTimeout(sync, 0); });
 
+  /* admin deletes a pending order: remove the saved copy too */
+  const _cdel = ACT.cdel;
+  ACT.cdel = function (c) {
+    const confirming = c && S.cdel === c.id, r = _cdel.apply(this, arguments);
+    if (confirming && !CASES.includes(c)) { saved.delete(c.id); if (!TEST) db.collection("cases").doc(String(c.id)).delete().then(() => foot("Saved online"), e => foot("Not deleted: " + (e.code || "error"))); }
+    return r;
+  };
+
   /* ---------------- users (administrators) ---------------- */
   let newPw = null;
   const _usave = ACT.usave;

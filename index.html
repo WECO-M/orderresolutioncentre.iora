@@ -1248,11 +1248,12 @@ function vProfile(){const R=ROLES[S.role],u=S.me||{n:'Sample user',em:S.role+'@d
   return `<button class="back" data-act="goto" data-v="">← Back to the dashboard</button><div class="banner g-${R.g}"><span class="bi">${ico(R.i,26)}</span><div><h1>My profile</h1><p>Your own details. Role, countries, brands and stores are set by the administrator.</p></div>${art(R.i)}</div>
   <div class="card" style="max-width:560px"><div class="row" style="margin-bottom:14px"><span class="av ${S.color===OWNER_COL?'av-owner':''}" style="width:56px;height:56px;font-size:19px;background:${avBg(S.color)}">${myIni()}</span><div><b style="font-size:16px">${esc(u.n)}</b><br><span class="mut">${esc(mask(u.em))}</span></div></div>
   <dl class="kv"><dt>Role</dt><dd>${R.name} <span class="mut small">(locked)</span></dd><dt>Countries</dt><dd>${u.cty.map(ctyName).join(' + ')} <span class="mut small">(locked)</span></dd><dt>Brands</dt><dd>${u.allB?'All brands':esc(u.br.join(', '))} <span class="mut small">(locked)</span></dd><dt>Stores</dt><dd>${u.allS?'All stores':u.st.length+' stores'} <span class="mut small">(locked)</span></dd></dl>
-  <label class="f" style="margin-top:14px">Display name<input id="pfName" maxlength="80" value="${esc(u.n)}"></label>
+  <label class="f" style="margin-top:14px">Display name<input id="pfName" maxlength="80" value="${esc(u.n)}"></label>
   <div class="small mut" style="margin-bottom:6px">Profile colour</div><div class="row">${(S.me&&S.me.owner?[OWNER_COL]:[]).concat(COLORS).map(c=>`<button class="sw ${c===OWNER_COL?'owner':''} ${S.color===c?'on':''}" style="background:${avBg(c)}" data-act="color" data-v="${c}" title="${c===OWNER_COL?'Owner colour (only you)':'Use this colour'}"></button>`).join('')}</div>
   <div class="row" style="margin-top:16px"><button class="btn pri" data-act="saveprofile">Save</button><button class="btn" data-act="pwreset">Email me a password reset link</button></div></div>`;
 }
 
+const DEL_OK=['merch','search','transfer','cs']; /* admin may delete before a refund / credit is set up */
 function detailModal(c){
   return `<div class="modal" data-act="close"><div class="card"><div class="row"><h2 style="flex:1;font-size:19px;margin:0">${esc(c.order)}</h2>${stageChip(c)}<button class="btn" data-act="close">Close</button></div>
   <p class="mut">${brand(c)} · ${c.channel} · reported ${c.date} · ${esc(c.reason)}${waiting(c)?' · waiting for <b>'+waiting(c)+'</b>':''}</p>
@@ -1263,6 +1264,8 @@ function detailModal(c){
   <div class="grid" style="grid-template-columns:1fr 1fr"><label class="f">Move to<select id="mvStep"><option value="">Choose a step</option><option value="merch">Stock check (Merchandiser)</option><option value="search">Warehouse search</option><option value="cs">Customer Service, ask the customer again</option></select></label>
   <label class="f">Reason<select id="mvWhy"><option>Customer changed their mind</option><option>Store or warehouse found the item</option><option>Need to order from another store</option><option>Refund failed</option><option>Entered by mistake</option></select></label></div>
   <label class="f">Note<input id="mvNote" placeholder="Optional"></label><button class="btn pri" data-act="move" data-id="${c.id}">Save change</button>`}
+  ${S.role==='admin'&&DEL_OK.includes(c.stage)?`<h2>Delete this order</h2><p class="small mut" style="margin-top:0">For an order the warehouse keyed in by mistake, before any refund or store credit. It is removed for everyone and written to the History log.</p>
+  <div class="row" style="flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1;min-width:220px">Reason<select id="delWhy"><option>Entered by mistake</option><option>Wrong order number</option><option>Duplicate entry</option><option>Item was found and packed</option><option>Other</option></select></label><button class="btn no" data-act="cdel" data-id="${c.id}">${S.cdel===c.id?'Click again to delete '+esc(c.order):'Delete this order'}</button></div>`:''}
   <h2>History</h2>${timeline(c)}</div></div>`;
 }
 
@@ -1459,6 +1462,8 @@ const ACT={
     CASES.unshift(c);log(c,'Warehouse','Reported: '+r.toLowerCase()+'.');S.form=false},
   open(c){$('modal').innerHTML=detailModal(c);return false},
   close(){$('modal').innerHTML='';return false},
+  cdel(c){if(!c||S.role!=='admin'||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){S.cdel=c.id;$('modal').innerHTML=detailModal(c);return false}
+    const why=(($('delWhy')||{}).value||'Entered by mistake');CASES.splice(CASES.indexOf(c),1);AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x:'Deleted this order ('+why+'). Item '+(bad(c)?bad(c).sku:'')+', was at: '+STAGE[c.stage].t+'.',o:c.order,cty:c.cty});S.cdel=null;$('modal').innerHTML=''},
   sel(c){S.sel[S.tab]=c.id},
   tosearch(c){const l=val('loc');if(!l){$('loc').focus();return false}const rm=val('mdRem');c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
   invsearch(c){const l=val('iLoc'),rm=val('iRem');if(!l){$('iLoc').focus();return false}c.searchLoc=l;c.invRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Inventory','Sent back to warehouse to find the EPC at '+l+'.'+(rm?' Remark: '+rm:''))},
