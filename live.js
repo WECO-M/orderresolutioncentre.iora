@@ -57,7 +57,7 @@
     const approved = p.status === 'approved';
     return { uid: id, n: p.name || '', em: p.email || '', role: approved ? (p.role || 'Pending') : 'Pending',
       cty: p.countries || [], allB: p.allBrands !== false, br: p.brands || [], allS: p.allStores !== false, st: p.stores || [],
-      active: p.active !== false, locked: !!p.locked, ev: !!(p.emailVerified || p.owner), owner: !!p.owner, color: p.color || '' };
+      active: p.active !== false, locked: !!p.locked, ev: !!(p.emailVerified || p.owner), owner: !!p.owner, color: p.color || "", ini: p.ini || "" };
   }
   function toProfile(u) {
     return { name: u.n, role: u.role === 'Pending' ? 'Pending' : u.role, status: u.role === 'Pending' ? 'pending' : 'approved',
@@ -97,7 +97,7 @@
     S.lok = 'If that email has an account, a reset link is on its way. Check your inbox (and Junk).';
     if (!TEST) auth.sendPasswordResetEmail(e).catch(() => {});
   };
-  ACT.signout = function () { sysLog('Signed out.'); sync(); setTimeout(doSignOut, 300); };
+  ACT.signout = function () { doSignOut(); };
   ACT.lgout = function () { doSignOut(); };
   function doSignOut() { if (TEST) { onUser(null); return; } auth.signOut(); }
 
@@ -139,7 +139,7 @@
     }, () => { S.lok = ''; S.lmsg = 'Could not read your account. Please sign in again.'; bootDone(); render(); });
   }
   async function createProfile(user) {
-    const base = { name: signupName || (user.email || '').split('@')[0], email: (user.email || '').toLowerCase(), color: '#3350c4',
+    const base = { name: signupName || (user.email || '').split('@')[0], email: (user.email || '').toLowerCase(), color: '#14213d',
       countries: [], allBrands: true, brands: [], allStores: true, stores: [], active: true, locked: false, emailVerified: false, createdAt: ts() };
     const ref = db.collection('users').doc(user.uid);
     try { await ref.set(Object.assign({}, base, { status: 'approved', role: 'Administrator', owner: true, countries: ['SG', 'MY'] })); }
@@ -270,7 +270,7 @@
     try {
       tmp = firebase.initializeApp(C.firebase, 'create-' + Date.now());
       const cred = await tmp.auth().createUserWithEmailAndPassword(u.em, pw);
-      const p = Object.assign(toProfile(u), { email: u.em, color: '#3350c4', emailVerified: false, owner: false, createdAt: ts(), createdBy: uid });
+      const p = Object.assign(toProfile(u), { email: u.em, color: '#14213d', emailVerified: false, owner: false, createdAt: ts(), createdBy: uid });
       await db.collection('users').doc(cred.user.uid).set(p);
       if (mail) await tmp.auth().sendPasswordResetEmail(u.em).catch(() => {});
       await tmp.auth().signOut();
@@ -284,20 +284,21 @@
   }
   function alertLine(t) { S.unote = t; render(); }
 
-  /* ---------------- my profile, password, activity log ---------------- */
+  /* ---------------- my profile, password, history log ---------------- */
   ACT.saveprofile = function () {
     const n = (($('pfName') || {}).value || '').trim().slice(0, 80);
+    const ini = (($("pfIni") || {}).value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
     if (!n) return;
-    S.me.n = n; sysLog('Updated own profile.');
-    if (!TEST) db.collection('users').doc(uid).update({ name: n, color: S.color }).catch(e => console.warn(e));
+    S.me.n = n; S.me.ini = ini; sysLog("Updated own profile.");
+    if (!TEST) db.collection('users').doc(uid).update({ name: n, color: S.color, ini: ini }).catch(e => console.warn(e));
   };
   ACT.pwreset = function () { if (!TEST) auth.sendPasswordResetEmail(S.me.em).catch(() => {}); S.unote = 'A password reset link was sent to ' + mask(S.me.em) + '.'; sysLog('Asked for a password reset email.'); };
   ACT.openlog = function () {
     const p = (($('logPw') || {}).value || ''); S.logErr = '';
     if (!p) { S.logErr = 'Type your password.'; return; }
-    if (TEST) { S.logOpen = true; sysLog('Opened the activity log.'); return; }
+    if (TEST) { S.logOpen = true; return; }
     const cred = firebase.auth.EmailAuthProvider.credential(auth.currentUser.email, p);
-    auth.currentUser.reauthenticateWithCredential(cred).then(() => { S.logOpen = true; sysLog('Opened the activity log.'); sync(); render(); },
+    auth.currentUser.reauthenticateWithCredential(cred).then(() => { S.logOpen = true; render(); },
       () => { S.logErr = 'That password is not right.'; render(); });
     return false;
   };
@@ -361,7 +362,7 @@
   /* ---------------- local test mode (no database, made-up order) ---------------- */
   let testProfile = null;
   function testSignIn(e) {
-    testProfile = { name: 'Test admin', email: e, status: 'approved', role: 'Administrator', owner: true, countries: ['SG', 'MY'], emailVerified: true, color: '#3350c4' };
+    testProfile = { name: 'Test admin', email: e, status: 'approved', role: 'Administrator', owner: true, countries: ['SG', 'MY'], emailVerified: true, color: '#14213d' };
     uid = 'test-uid'; onUser({ uid: 'test-uid', email: e });
   }
   function testData() { gotCases([]); }
