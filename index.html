@@ -721,13 +721,19 @@ html.pro[data-theme="dark"] h2{color:#e9ecf3}
 :root[data-theme="dark"] .lx-r label.f input{background:#121725}
 
 /* owner avatar v2 (28 Dec): gold shimmer + turning ring + star */
-.av-owner{position:relative;overflow:visible!important;background:linear-gradient(120deg,#c8452a 0%,#e4572e 25%,#f2a541 50%,#ffd98a 60%,#f2a541 70%,#e4572e 100%)!important;background-size:250% 100%!important;animation:ownShine 4s ease-in-out infinite;color:#fff!important;text-shadow:0 1px 1px rgba(110,40,10,.45);box-shadow:none!important;isolation:isolate}
-.av-owner::before{content:"";position:absolute;inset:-3.5px;border-radius:50%;background:conic-gradient(from 0deg,#ffd98a,#e4572e,#14213d,#f2a541,#ffd98a);z-index:-1;animation:ownSpin 6s linear infinite;-webkit-mask:radial-gradient(circle,transparent calc(50% - 2.5px),#000 calc(50% - 2px));mask:radial-gradient(circle,transparent calc(50% - 2.5px),#000 calc(50% - 2px))}
+.av-owner{position:relative;overflow:visible!important;background:linear-gradient(120deg,#d9532c 0%,#e86a3a 35%,#f0955a 50%,#e86a3a 65%,#d9532c 100%)!important;background-size:250% 100%!important;animation:ownShine 4s ease-in-out infinite;color:#fff!important;text-shadow:0 1px 1px rgba(110,40,10,.45);box-shadow:none!important;isolation:isolate}
+.av-owner::before{content:"";position:absolute;inset:-3.5px;border-radius:50%;background:conic-gradient(from 0deg,#fff1c7,#e9b44c,#c98a2b,#f6d58a,#fff1c7);z-index:-1;animation:ownSpin 6s linear infinite;-webkit-mask:radial-gradient(circle,transparent calc(50% - 2.5px),#000 calc(50% - 2px));mask:radial-gradient(circle,transparent calc(50% - 2.5px),#000 calc(50% - 2px))}
 .av-owner::after{content:"★";position:absolute;right:-5px;top:-6px;width:15px;height:15px;border-radius:50%;background:#14213d;color:#ffd98a;font-size:9px;line-height:15px;text-align:center;box-shadow:0 0 0 1.5px #fff;text-shadow:none}
 @keyframes ownShine{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 @keyframes ownSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.av-owner,.av-owner::before{animation:none}}
 .sw.owner{background:linear-gradient(120deg,#e4572e,#f2a541,#ffd98a)!important}
+
+/* profile colour swatches (28 Dec): muted tones that sit with paper / navy / coral */
+.sw{width:34px!important;height:34px!important;border-radius:50%!important;border:0!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);cursor:pointer;transition:transform .12s}
+.sw:hover{transform:translateY(-1px)}
+.sw.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #14213d!important}
+:root[data-theme="dark"] .sw.on{box-shadow:0 0 0 2px #121725,0 0 0 4px #e9ecf3!important}
 
 </style>
 </head>
@@ -1216,7 +1222,7 @@ function userDrawer(roles){const d=S.ued,isNew=d.i<0,self=!isNew&&USERS[d.i]===S
   <div class="row" style="margin-top:16px;flex-wrap:wrap"><button class="btn pri" data-act="usave">${isNew?'Create account':'Save'}</button>${isNew?'':`<button class="btn" data-act="ureset">Send password reset</button>${self?'':`<button class="btn no" data-act="uremove">${d.rm?'Click again to remove access':'Remove access'}</button>`}`}</div>
   ${d.err?`<div class="m-err">${esc(d.err)}</div>`:''}${d.needEv&&S.me&&S.me.em===OWNER?`<div class="row" style="margin-top:8px"><button class="btn" data-act="uforce">Approve anyway (owner)</button></div>`:''}${d.ok?`<div class="m-ok">${esc(d.ok)}</div>`:''}
   <p class="small mut" style="margin-top:14px">Every change is written to the history log.</p></div></div>`}
-const COLORS=['#14213d','#2f5d8a','#0f7c8c','#2a7a5f','#b7791f','#a23b5c','#7a4fa0','#5a6485'],OWNER_COL='owner';
+const COLORS=['#14213d','#3d5a80','#2f6f73','#5f7f63','#a8643f','#b88a3e','#7a5468','#4a4e57'],OWNER_COL='owner';
 const avBg=c=>c===OWNER_COL?'':(c||'#14213d');
 const PY='(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uai|uan|ai|ei|ao|ou|an|en|in|un|ia|ie|iu|ua|uo|ue|ui|er|a|o|e|i|u|v)';
 function initials(n,ov){if(ov)return String(ov).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3)||'?';const w=String(n||'').trim().split(/\s+/).filter(Boolean);if(!w.length)return '?';if(w.length>1)return (w[0][0]+w[w.length-1][0]).toUpperCase();const s=w[0],cm=s.slice(1).search(/[A-Z]/);if(cm>=0)return (s[0]+s[cm+1]).toUpperCase();const m=s.toLowerCase().match(new RegExp('^('+PY+')('+PY+')$'));if(m&&m[1].length>=3&&m[2].length>=3)return (m[1][0]+m[2][0]).toUpperCase();return (s.length<=3?s[0]+s[s.length-1]:s.slice(0,2)).toUpperCase()}
