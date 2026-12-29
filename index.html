@@ -808,10 +808,10 @@ const ico=(k,s=20)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="n
 const art=k=>`<svg class="art" width="190" height="104" viewBox="0 0 190 104" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 92h178" stroke-dasharray="2 8" opacity=".7"/><rect x="14" y="54" width="40" height="34" rx="6" fill="rgba(255,255,255,.14)"/><path d="M34 54v12M14 66h40" opacity=".8"/><rect x="62" y="38" width="50" height="50" rx="7" fill="rgba(255,255,255,.2)"/><path d="M87 38v16M62 54h50" opacity=".8"/><circle cx="150" cy="50" r="30" fill="rgba(255,255,255,.2)"/><g transform="translate(132 32) scale(1.5)">${IC[k]}</g><circle cx="126" cy="14" r="3" fill="#fff" stroke="none" opacity=".8"/><circle cx="40" cy="30" r="2.5" fill="#fff" stroke="none" opacity=".6"/><circle cx="178" cy="88" r="2.5" fill="#fff" stroke="none" opacity=".6"/></svg>`;
 const PAGE={
   overview:{t:'Overview',s:'Every order that could not be packed, across all departments.',i:'chart',g:'navy',how:[]},
-  warehouse:{t:'Warehouse',s:'Pending parcels and why each one is pending.',i:'box',g:'amber',how:['Report a parcel you cannot pack','Search when it says SEARCH','Pack when it says PACK']},
-  merch:{t:'Stock check & transfer',s:'See where the stock is, then search the warehouse, order from a store, or mark out of stock.',i:'swap',g:'blue',how:['Check stock by location','Order from the recommended store','No stock anywhere: send to Customer Service']},
+  warehouse:{t:'Warehouse',s:'Pending parcels and why each one is pending.',i:'box',g:'amber',how:['Report a parcel you cannot pack','Do what the Status says: search, follow up or pack','No stock: click Out of stock, it goes to Customer Service']},
+  merch:{t:'Stock check & transfer',s:'See where the stock is, then ask the warehouse to search, order from a store, or say there is no stock. Every choice goes to the warehouse.',i:'swap',g:'blue',how:['Check stock by location','Order from the recommended store','No stock anywhere: the warehouse confirms it']},
   stock:{t:'Stock search',s:'Where is the stock right now? Search by SKU or EPC, no SWIMS file needed.',i:'stack',g:'blue',how:['Type a SKU or scan an EPC','Results appear as you type','See HQ and every store']},
-  cs:{t:'Customer service',s:'Items confirmed out of stock. Contact the customer and record what they want.',i:'chat',g:'green',how:['Contact the customer','Record their decision and the reason','Warehouse and E-commerce are told automatically']},
+  cs:{t:'Customer service',s:'Items the warehouse confirmed out of stock. Contact the customer and record what they want.',i:'chat',g:'green',how:['Contact the customer','Record their decision and the reason','Warehouse and E-commerce are told automatically']},
   refund:{t:'Refunds',s:'Created automatically when Customer Service confirms. Amounts come from Shopify.',i:'card',g:'red',how:['Read the checks','Refund in Shopify, upload the picture','If it fails: a Lark request is sent for you']},
   credit:{t:'Store credit',s:'Created automatically when Customer Service confirms. Amounts come from Shopify.',i:'gift',g:'slate',how:['Read the checks','Issue the store credit, upload the picture','Mark as issued, add a remark if needed']},
   investigate:{t:'Why not found',s:'The system said the item was there. Find the reason and record it. This does not hold up the order.',i:'search',g:'indigo',how:['Read the clue and tag history','Tell the warehouse where to look','Choose why it was not found and save']},
@@ -983,6 +983,7 @@ function vOverview(){
 }
 
 function whReason(c){
+  if(c.stage==='search'&&c.mdOos)return['CONFIRM NO STOCK','red','Merchandiser: no stock anywhere'];
   if(c.stage==='search')return['SEARCH','amber',c.mdRemark||c.invRemark?'':'Look in '+c.searchLoc];
   if(c.stage==='transfer')return['FOLLOW UP','amber','Ordered from '+c.transferFrom+'. Follow up with the store.'];
   if(c.stage==='merch')return['STOCK CHECK','blue',c.notFoundAt?'with Merchandiser and Inventory':'with Merchandiser'];
@@ -1020,8 +1021,8 @@ function vWarehouse(){
     <div class="row"><button class="btn pri" data-act="add" ${S.addBusy?'disabled':''}>${S.addBusy?'Checking Shopify…':'Send to Merchandiser'}</button><button class="btn" data-act="form">Cancel</button></div>
     ${S.addMsg?`<div class="${S.addOk?'m-ok':'m-err'}">${esc(S.addMsg)}</div>`:''}</div>`:''}
   <div class="card tw" style="padding:4px"><table class="wt"><thead><tr><th>Date</th><th>Order</th><th>Item</th><th>EPC</th><th class="num">Qty</th><th>Brand</th><th>Status</th><th>Merchandiser remark</th><th>Inventory remark</th><th>Proceed</th><th>Refund</th><th>To do</th></tr></thead><tbody>
-  ${rows.map(c=>{const r=whReason(c);return `<tr class="wh-row" data-act="open" data-id="${c.id}" tabindex="0" title="Click to open this order"><td>${c.date}</td><td><b>${esc(c.order)}</b></td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td class="num">${bad(c).q}</td><td>${brand(c)}</td><td>${chip(r[0],r[1])}${r[2]?`<span class="small clip" title="${esc(r[2])}">${esc(r[2])}</span>`:''}</td><td>${rmk(c.mdRemark)}</td><td>${rmk(c.invRemark)}</td><td>${whProceed(c)}</td><td>${whRefund(c)}</td><td>${c.stage==='search'?`<button class="btn sm ok" data-act="found" data-id="${c.id}">Found</button> <button class="btn sm no" data-act="notfound" data-id="${c.id}">Not found</button>`:r[0]==='PACK'?`<button class="btn sm ok" data-act="packed" data-id="${c.id}">Done</button>`:r[0]==='FOLLOW UP'?`<div class="td-stack"><button class="btn sm ok" data-act="tarrived" data-id="${c.id}">Arrived, packed</button><button class="btn sm no" data-act="tfail" data-id="${c.id}">Store can't send</button></div>`:c.stage==='done'?'<span class="mut small">closed</span>':'<span class="mut small">wait</span>'}</td></tr>`}).join('')||'<tr><td colspan="12" class="mut ctr" style="padding:22px">Nothing here.</td></tr>'}
-  </tbody></table></div><p class="small mut">Every order you reported stays on this list, also after it was passed to another department. "Not found" sends it to the Merchandiser and Inventory to follow up.</p>`;
+  ${rows.map(c=>{const r=whReason(c);return `<tr class="wh-row" data-act="open" data-id="${c.id}" tabindex="0" title="Click to open this order"><td>${c.date}</td><td><b>${esc(c.order)}</b></td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td class="num">${bad(c).q}</td><td>${brand(c)}</td><td>${chip(r[0],r[1])}${r[2]?`<span class="small clip" title="${esc(r[2])}">${esc(r[2])}</span>`:''}</td><td>${rmk(c.mdRemark)}</td><td>${rmk(c.invRemark)}</td><td>${whProceed(c)}</td><td>${whRefund(c)}</td><td>${c.stage==='search'?`<div class="td-stack"><button class="btn sm ok" data-act="found" data-id="${c.id}">Found</button>${c.mdOos?'':`<button class="btn sm" data-act="notfound" data-id="${c.id}">Not found</button>`}<button class="btn sm no" data-act="oos" data-id="${c.id}">Out of stock</button></div>`:r[0]==='PACK'?`<button class="btn sm ok" data-act="packed" data-id="${c.id}">Done</button>`:r[0]==='FOLLOW UP'?`<div class="td-stack"><button class="btn sm ok" data-act="tarrived" data-id="${c.id}">Arrived, packed</button><button class="btn sm" data-act="tfail" data-id="${c.id}">Store can't send</button><button class="btn sm no" data-act="oos" data-id="${c.id}">Out of stock</button></div>`:c.stage==='done'?'<span class="mut small">closed</span>':'<span class="mut small">wait</span>'}</td></tr>`}).join('')||'<tr><td colspan="12" class="mut ctr" style="padding:22px">Nothing here.</td></tr>'}
+  </tbody></table></div><p class="small mut">Every order you reported stays on this list, also after it was passed to another department. "Not found" and "Store can't send" go back to the Merchandiser to try another way. "Out of stock" goes to Customer Service, who contacts the customer.</p>`;
 }
 
 function twoPane(tab,list,detail,emptyMsg){
@@ -1088,15 +1089,15 @@ function vMerch(){
     return `<div class="row"><h2 style="margin:0;flex:1;font-size:18px">${esc(c.order)} · <span class="mono">${esc(bad(c).sku)}</span></h2>${stageChip(c)}</div>
     <p class="mut" style="margin:4px 0 0">${esc(bad(c).d)} · need ${bad(c).q} · reported: ${esc(c.reason)}</p>
     ${c.notFoundAt?`<div class="warn">Warehouse searched ${esc(c.notFoundAt)} and did not find it.</div>`:''}
-    ${c.tfail?`<div class="warn">${esc(c.tfail)} could not send the stock. Choose another store, or mark out of stock.</div>`:''}
-    ${c.stage==='transfer'?`<div class="note">Stock ordered from <b>${esc(c.transferFrom)}</b>. Waiting for it to arrive.</div><div class="row"><button class="btn pri" data-act="arrived" data-id="${c.id}">Stock arrived, send to warehouse to pack</button><button class="btn" data-act="oos" data-id="${c.id}">Transfer failed, out of stock</button></div>`
+    ${c.tfail?`<div class="warn">${esc(c.tfail)} could not send the stock. Choose another store, or send it to the warehouse as no stock.</div>`:''}
+    ${c.stage==='transfer'?`<div class="note">Stock ordered from <b>${esc(c.transferFrom)}</b>. Waiting for it to arrive.</div><div class="row"><button class="btn pri" data-act="arrived" data-id="${c.id}">Stock arrived, send to warehouse to pack</button><button class="btn" data-act="mdoos" data-id="${c.id}">Transfer failed, no stock anywhere</button></div>`
     :`${distTable(c,true)}${storePick(c)}
     <div class="grid" style="margin-top:10px;max-width:420px"><div class="tile"><div class="l">Shopify quantity</div><div class="v">${c.shopify}</div></div><div class="tile"><div class="l">Marketplace quantity</div><div class="v">${c.market||'<span class="mut" style="font-size:13px;font-weight:500">not connected yet</span>'}</div></div></div>
     ${tagHint(c)?`<div class="warn">${esc(tagHint(c))}</div>`:''}
     <label class="f" style="max-width:360px;margin-top:12px">Where should the warehouse look?<input id="loc" value="${esc(whLoc)}" placeholder="Warehouse location"></label>
     <label class="f" style="max-width:560px">Remark for the warehouse <span class="mut small">(optional, shown in the "Merchandiser remark" column)</span><input id="mdRem" placeholder="For example: system shows 1 piece, check the top shelf"></label>
     ${c.invRemark?`<div class="note">Inventory's remark to the warehouse: ${esc(c.invRemark)}</div>`:''}
-    <div class="row"><button class="btn pri" data-act="tosearch" data-id="${c.id}">Ask warehouse to search</button><button class="btn" data-act="oos" data-id="${c.id}">Out of stock, send to Customer Service</button></div>`}
+    <div class="row"><button class="btn pri" data-act="tosearch" data-id="${c.id}">Ask warehouse to search</button><button class="btn" data-act="mdoos" data-id="${c.id}">No stock anywhere, send to Warehouse</button></div><p class="small mut">Every choice goes to the warehouse. Only the warehouse can mark the order out of stock and pass it to Customer Service.</p>`}
     ${tagsInH(c)}${tagBlock(c)}
     <h2>History</h2>${timeline(c)}`;
   },'No parcels waiting for a stock check.');
@@ -1297,7 +1298,7 @@ function detailModal(c){
   ${moveBox(c)}${['merch','search','transfer'].includes(c.stage)?tagsInH(c):''}
   <h2>Why not found</h2><p>${c.inv.status==='Closed'?`<b>${esc(c.inv.cause)}</b> · ${esc(c.inv.fix)}`:'<span class="mut">Inventory is still checking.</span>'}</p>
   ${S.role==='warehouse'?'':`<h2>Edit or move this order</h2><p class="small mut" style="margin-top:0">Plans change: the customer changes their mind, a store finds the item, stock must come from another store, a refund fails. Move the order to the right step. Every change is logged.</p>
-  <div class="grid" style="grid-template-columns:1fr 1fr"><label class="f">Move to<select id="mvStep"><option value="">Choose a step</option><option value="merch">Stock check (Merchandiser)</option><option value="search">Warehouse search</option><option value="cs">Customer Service, ask the customer again</option></select></label>
+  <div class="grid" style="grid-template-columns:1fr 1fr"><label class="f">Move to<select id="mvStep"><option value="">Choose a step</option><option value="merch">Stock check (Merchandiser)</option><option value="search">Warehouse search</option>${c.oosAt||c.cs||c.stage==='cs'?'<option value="cs">Customer Service, ask the customer again</option>':''}</select></label>
   <label class="f">Reason<select id="mvWhy"><option>Customer changed their mind</option><option>Store or warehouse found the item</option><option>Need to order from another store</option><option>Refund failed</option><option>Entered by mistake</option></select></label></div>
   <label class="f">Note<input id="mvNote" placeholder="Optional"></label><button class="btn pri" data-act="move" data-id="${c.id}">Save change</button>`}
   <h2>History</h2>${timeline(c)}
@@ -1503,15 +1504,17 @@ const ACT={
   cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){S.cdelWhy=(($('delWhy')||{}).value||'Entered by mistake');S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=S.cdelWhy;sw.disabled=true}const wb=document.querySelector('#modal .del-warn');if(wb)wb.scrollIntoView({block:'center'});return false}
     const why=S.cdelWhy||'Entered by mistake';CASES.splice(CASES.indexOf(c),1);AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x:'Deleted this order permanently ('+why+'). Item '+(bad(c)?bad(c).sku:'')+', was at: '+STAGE[c.stage].t+'.',o:c.order,cty:c.cty});S.cdel=null;$('modal').innerHTML=''},
   sel(c){S.sel[S.tab]=c.id},
-  tosearch(c){const l=val('loc');if(!l){$('loc').focus();return false}const rm=val('mdRem');c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
-  invsearch(c){const l=val('iLoc'),rm=val('iRem');if(!l){$('iLoc').focus();return false}c.searchLoc=l;c.invRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Inventory','Sent back to warehouse to find the EPC at '+l+'.'+(rm?' Remark: '+rm:''))},
+  tosearch(c){const l=val('loc');if(!l){$('loc').focus();return false}const rm=val('mdRem');c.mdOos=false;c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
+  invsearch(c){const l=val('iLoc'),rm=val('iRem');if(!l){$('iLoc').focus();return false}c.mdOos=false;c.searchLoc=l;c.invRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Inventory','Sent back to warehouse to find the EPC at '+l+'.'+(rm?' Remark: '+rm:''))},
   pickx(c,t){c.draft.exch=t.dataset.v;c.draft.xerr='';S.xshop=null},
   totransfer(c,t){c.trAt=new Date().toISOString();c.transferFrom=c.locs[+t.dataset.loc][0];c.tfail='';c.stage='transfer';log(c,'Merchandiser','Ordered from '+c.transferFrom+'. Sent to Warehouse to follow up.')},
   trpick(c){const v=($('trStore')||{}).value;if(!v){S.trErr=c.id;return}S.trErr=0;c.trAt=new Date().toISOString();c.transferFrom=v;c.tfail='';c.stage='transfer';log(c,'Merchandiser','Ordered from '+v+'. Sent to Warehouse to follow up.')},
   tarrived(c){c.stage='action';c.needShip=true;c.shipped=true;c.cs=c.cs||{at:now()};c.whTask='';log(c,'Warehouse','Stock arrived from '+c.transferFrom+'. Packed and sent.');finish(c)},
   tfail(c){c.tfail=c.transferFrom;c.transferFrom='';c.stage='merch';log(c,'Warehouse',c.tfail+' could not send the stock. Back to Merchandiser.')},
   arrived(c){c.stage='action';c.needShip=true;c.cs={at:now()};c.whTask='Stock has arrived. Pack the full order.';log(c,'Merchandiser','Stock arrived. Sent to warehouse to pack.')},
-  oos(c){c.stage='cs';log(c,'Merchandiser','Out of stock. Sent to Customer Service.')},
+  /* the merchandiser never sends an order to Customer Service: the warehouse confirms "Out of stock" first (user, 29 Dec) */
+  mdoos(c){const rm=val('mdRem');c.mdOos=true;c.tfail='';c.searchLoc=c.searchLoc||'HQ warehouse';c.mdRemark='No stock anywhere.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','No stock in the warehouse or any store. Sent to Warehouse to confirm.'+(rm?' Remark: '+rm:''))},
+  oos(c){if(c.stage!=='search'&&c.stage!=='transfer')return false;c.mdOos=false;c.oosAt=now();c.stage='cs';log(c,'Warehouse','Out of stock confirmed. Sent to Customer Service.')},
   found(c){c.stage='done';c.inv.guess=CAUSES[2];c.inv.clue='Warehouse found it at '+c.searchLoc+' on the second search. It was probably missed when picking.';log(c,'Warehouse','Item found at '+c.searchLoc+'. Packed and sent.')},
   notfound(c){c.stage='merch';c.notFoundAt=c.searchLoc;log(c,'Warehouse','Searched '+c.searchLoc+'. Not found. Sent to Merchandiser and Inventory to follow up.')},
   packed(c){c.shipped=true;log(c,'Warehouse','Packed and sent.');finish(c)},
@@ -1530,7 +1533,7 @@ const ACT={
   closeinv(c){Object.assign(c.inv,{status:'Closed',cause:val('iCause'),fix:val('iFix'),note:val('iNote'),at:TODAY});log(c,'Inventory',`Why not found: ${c.inv.cause.toLowerCase()}. ${c.inv.fix}.`)},
   reopen(c){c.inv.status='Open';log(c,'Inventory','Finding reopened.')},
   move(c){const s=val('mvStep');if(!s){$('mvStep').focus();return false}const why=val('mvWhy'),nt=val('mvNote');
-    if(c.refund&&c.refund.status!=='Done')delete c.refund;delete c.cs;c.draft=null;c.needShip=false;c.shipped=false;c.whTask='';c.notFoundAt='';
+    if(c.refund&&c.refund.status!=='Done')delete c.refund;delete c.cs;c.draft=null;c.needShip=false;c.shipped=false;c.whTask='';c.notFoundAt='';c.mdOos=false;
     if(s==='search')c.searchLoc=c.searchLoc||'HQ warehouse';c.stage=s;log(c,ROLES[S.role].name,`Order edited: moved to ${STAGE[s].t.toLowerCase()}. Reason: ${why.toLowerCase()}${nt?'. '+nt:''}.`);$('modal').innerHTML=''},
   addrole(){const r=val('newRole');if(!r||RPERM[r])return false;RPERM[r]=PERMS.map(()=>false);sysLog(`Added role "${r}".`)}
 };

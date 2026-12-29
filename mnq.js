@@ -5,7 +5,7 @@
    2. Merchandiser: for each item, From H, or Order from a store (which store).
    3. Warehouse: H items → Packed, or Not found at H (+ remark) → back to the Merchandiser.
       Store items → Arrived, packed, or Store can't send → back to the Merchandiser.
-   4. Nowhere: "No stock anywhere" makes a normal problem case (Customer Service etc.), same as other brands.
+   4. Nowhere: "No stock anywhere" makes a normal problem case on the Warehouse list; Warehouse confirms Out of stock → Customer Service.
    Orders fulfilled or cancelled in Shopify close by themselves. */
 (function () {
   'use strict';
@@ -78,7 +78,7 @@
     if (cl) return [cl, 'grey', 'closed'];
     if (it && it.open === 0) return ['Fulfilled in Shopify', 'grey', 'closed'];
     if (l.status === 'done') return ['Packed', 'green', 'closed'];
-    if (l.status === 'case') return ['No stock: with Customer Service', 'red', 'closed'];
+    if (l.status === 'case') return ['No stock: on the Warehouse list', 'red', 'closed'];
     if (l.status === 'pick') return ['Pick from H', 'amber', 'wh'];
     if (l.status === 'transfer') return ['Ordered from ' + (l.store || 'store'), 'blue', 'wh'];
     if (l.status === 'nf') return ['Not found at H', 'red', 'md'];
@@ -139,7 +139,7 @@
         <td>${from}</td><td>${chip(s[0], s[1])}${l.md ? `<span class="small clip" title="${esc(l.md)}">${esc(l.md)}</span>` : ''}</td><td>${l.wh ? `<span class="small clip" title="${esc(l.wh)}">${esc(l.wh)}</span>` : '<span class="mut">–</span>'}</td><td>${todo}</td></tr>`; }).join('')
       || `<tr><td colspan="9" class="mut ctr" style="padding:22px">${MNQ.length ? 'Nothing here.' : 'No MONOLOQ orders yet. They appear by themselves after 3 pm, or press Refresh.'}</td></tr>`}
     </tbody></table></div>
-    <p class="small mut">"No stock anywhere" opens a normal problem case with the Shopify order details, so Customer Service can contact the customer.</p>`;
+    <p class="small mut">"No stock anywhere" puts the order on the Warehouse page. When the warehouse clicks "Out of stock", it goes to Customer Service, who contacts the customer.</p>`;
   }
 
   /* ---------- buttons ---------- */
@@ -163,9 +163,10 @@
     O.post('order', { order: o.order, store: 'MONOLOQ_' + o.cty }).then(res => {
       if (!res.ok) { S.mnqMsg = res.error; O.safeRender(); return; }
       const x = O.clean(res.order), sku = o.items[i].sku, j = x.items.findIndex(it => it.sku === sku);
-      O.newCase(x, j < 0 ? 0 : j, '', 'Cannot find item', 'cs', 'Merchandiser', 'MONOLOQ: no stock at H or in any store. Sent to Customer Service.');
-      Object.assign(o.lines[i], { status: 'case' }); note(o, i, 'No stock anywhere. Case opened for Customer Service.');
-      save(o); O.sync(); S.mnqMsg = 'Case opened for ' + o.order + '. Customer Service has it now.'; O.safeRender();
+      const c = O.newCase(x, j < 0 ? 0 : j, '', 'Cannot find item', 'search', 'Merchandiser', 'MONOLOQ: no stock at H or in any store. Sent to Warehouse to confirm.');
+      Object.assign(c, { mdOos: true, searchLoc: 'HQ warehouse', mdRemark: 'No stock anywhere.' });
+      Object.assign(o.lines[i], { status: 'case' }); note(o, i, 'No stock anywhere. Sent to the Warehouse page to confirm.');
+      save(o); O.sync(); S.mnqMsg = 'Case opened for ' + o.order + '. It is on the Warehouse page to confirm.'; O.safeRender();
     }).catch(() => { S.mnqMsg = 'Could not reach Shopify. Try again.'; O.safeRender(); });
   };
   ACT.mnqrefresh = function () {
