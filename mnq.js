@@ -88,6 +88,19 @@
   const storesFor = cty => { const all = (STORES[cty] || []).filter(storeOpen).map(scode); const m = all.filter(k => k[0] === 'M');
     return [COMBO[cty]].concat(m.filter(k => k !== COMBO[cty]), all.filter(k => k[0] !== 'M')).filter((k, j, a) => k && a.indexOf(k) === j); };
 
+  /* ---------- SWIMS stock beside each item (daily feed) ---------- */
+  const qtyAt = (c, k) => { const l = c.locs.find(x => x[0] !== 'Warehouse (H)' && scode(x[0]) === k); return l ? l[1] : 0; };
+  function stockCell(o, it) {
+    const c = O.stockOf(o.cty, it.sku); if (c.stk !== 'ok') return '<span class="mut">' + (c.stk === 'load' ? '…' : '–') + '</span>';
+    const k = COMBO[o.cty], oth = c.locs.slice(1).filter(l => scode(l[0]) !== k && storeOpen(l[0]) && l[1] > 0), n = oth.reduce((a, l) => a + l[1], 0);
+    return `<span style="white-space:nowrap">H <b>${c.locs[0][1]}</b> · ${k} <b>${qtyAt(c, k)}</b></span><br><span class="small mut" title="${esc(oth.map(l => l[0] + ': ' + l[1]).join(', '))}">other stores ${n}</span>`;
+  }
+  function storeOpts(o, it) {
+    const c = O.stockOf(o.cty, it.sku), ok = c.stk === 'ok', a = storesFor(o.cty).map(k => [k, ok ? qtyAt(c, k) : null]);
+    if (ok) a.sort((x, y) => (y[1] > 0) - (x[1] > 0) || y[1] - x[1]);
+    return a.map(([k, n]) => `<option value="${k}">${esc(sname(k))}${n == null ? '' : ' · ' + n + ' pcs'}</option>`).join('');
+  }
+
   /* ---------- the page ---------- */
   function vMnq() {
     const isWh = S.role === 'warehouse', isMd = S.role === 'merch' || S.role === 'admin';
@@ -110,21 +123,21 @@
       <span class="sp"></span><button class="btn" data-act="mnqrefresh" ${S.mnqBusy ? 'disabled' : ''}>${S.mnqBusy ? 'Refreshing…' : '↻ Refresh from Shopify'}</button></div>
     <p class="small mut" style="margin:0 0 10px">${cutoff} Online ${ctyName(S.cty)} sells <b>H + ${esc(sname(store))}</b> together, so every item needs a decision.${S.mnqMsg ? ' <b>' + esc(S.mnqMsg) + '</b>' : ''}</p>
     ${openOld && S.mnqDay !== 'open' ? `<div class="m-err" style="margin:0 0 10px">${openOld} item${openOld > 1 ? 's' : ''} from earlier days still open. <a class="lnk" data-act="mnqopen">Show them</a></div>` : ''}
-    <div class="card tw" style="padding:4px"><table class="wt"><thead><tr><th>Ordered</th><th>Order</th><th>Item</th><th class="num">Qty</th><th>From</th><th>Status</th><th>Warehouse remark</th><th>To do</th></tr></thead><tbody>
+    <div class="card tw" style="padding:4px"><table class="wt"><thead><tr><th>Ordered</th><th>Order</th><th>Item</th><th class="num">Qty</th><th>Stock in SWIMS</th><th>From</th><th>Status</th><th>Warehouse remark</th><th>To do</th></tr></thead><tbody>
     ${shown.map(({ o, i, it, s }) => { const l = o.lines[i], k = o.id + ':' + i;
       const from = l.src === 'H' ? chip('H (warehouse)', 'amber') : l.src === 'store' ? chip(sname(l.store || ''), 'blue') : '<span class="mut">–</span>';
       let todo = '<span class="mut small">' + (s[2] === 'closed' ? 'closed' : 'wait') + '</span>';
       if (s[2] === 'md' && isMd) todo = S.mnqPick === k
-        ? `<div class="td-stack"><select class="inp" id="mnqStore" style="margin:0;min-width:150px">${storesFor(o.cty).map(x => `<option value="${x}">${esc(sname(x))}</option>`).join('')}</select>
+        ? `<div class="td-stack"><select class="inp" id="mnqStore" style="margin:0;min-width:150px">${storeOpts(o, it)}</select>
             <button class="btn sm ok" data-act="mnqstore" data-k="${k}">Ordered</button><button class="btn sm" data-act="mnqcancel">Back</button></div>`
         : `<div class="td-stack">${l.status === 'nf' ? '' : `<button class="btn sm ok" data-act="mnqh" data-k="${k}">From H</button>`}<button class="btn sm" data-act="mnqpick" data-k="${k}">Order from store</button><button class="btn sm no" data-act="mnqnone" data-k="${k}">No stock anywhere</button></div>`;
       if (s[2] === 'wh' && (isWh || S.role === 'admin')) todo = l.status === 'pick'
         ? (S.mnqNf === k ? `<div class="td-stack"><input class="inp" id="mnqWhy" placeholder="Remark, e.g. SWIMS shows 1 at H-03-05, not there" style="margin:0;min-width:200px"><button class="btn sm no" data-act="mnqnf" data-k="${k}">Send to Merchandiser</button><button class="btn sm" data-act="mnqcancel">Back</button></div>`
           : `<div class="td-stack"><button class="btn sm ok" data-act="mnqdone" data-k="${k}">Packed</button><button class="btn sm no" data-act="mnqnfask" data-k="${k}">Not found at H</button></div>`)
         : `<div class="td-stack"><button class="btn sm ok" data-act="mnqdone" data-k="${k}">Arrived, packed</button><button class="btn sm no" data-act="mnqtfail" data-k="${k}">Store can't send</button></div>`;
-      return `<tr><td style="white-space:nowrap">${esc(sgTime(o.createdAt))}</td><td><b>${esc(o.order)}</b></td><td><span class="mono">${esc(it.sku)}</span><br><span class="small mut clip" title="${esc(it.d)}">${esc(it.d)}</span></td><td class="num">${it.q}</td>
+      return `<tr><td style="white-space:nowrap">${esc(sgTime(o.createdAt))}</td><td><b>${esc(o.order)}</b></td><td><span class="mono">${esc(it.sku)}</span><br><span class="small mut clip" title="${esc(it.d)}">${esc(it.d)}</span></td><td class="num">${it.q}</td><td>${stockCell(o, it)}</td>
         <td>${from}</td><td>${chip(s[0], s[1])}${l.md ? `<span class="small clip" title="${esc(l.md)}">${esc(l.md)}</span>` : ''}</td><td>${l.wh ? `<span class="small clip" title="${esc(l.wh)}">${esc(l.wh)}</span>` : '<span class="mut">–</span>'}</td><td>${todo}</td></tr>`; }).join('')
-      || `<tr><td colspan="8" class="mut ctr" style="padding:22px">${MNQ.length ? 'Nothing here.' : 'No MONOLOQ orders yet. They appear by themselves after 3 pm, or press Refresh.'}</td></tr>`}
+      || `<tr><td colspan="9" class="mut ctr" style="padding:22px">${MNQ.length ? 'Nothing here.' : 'No MONOLOQ orders yet. They appear by themselves after 3 pm, or press Refresh.'}</td></tr>`}
     </tbody></table></div>
     <p class="small mut">"No stock anywhere" opens a normal problem case with the Shopify order details, so Customer Service can contact the customer.</p>`;
   }

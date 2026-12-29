@@ -914,7 +914,7 @@ function waiting(c){
   if(c.stage==='merch'&&c.notFoundAt&&c.inv.status==='Open')return 'Merchandiser + Inventory';
   return STAGE[c.stage].who||'';
 }
-const lastWh=c=>{const l=c.epc.hist[0];return l&&/^[HZ]/.test(l.l)?l.l.replace(/ \(.*/,''):''};
+const lastWh=c=>{const t=tagOf(c),l=t&&t.e&&t.e.loc;return l&&/^[HZ]-/.test(l)?l:''};
 const caseTable=all=>`<div class="card tw" style="padding:6px"><table><thead><tr><th>Date</th><th>Order</th><th>Brand</th><th>Item not found</th><th>EPC</th><th>Problem</th><th>Step</th><th>Now with</th><th>Why not found</th><th class="num">Days</th></tr></thead><tbody>
   ${all.map(c=>`<tr class="click" data-act="open" data-id="${c.id}"><td style="white-space:nowrap">${c.date}</td><td><b>${esc(c.order)}</b></td><td style="white-space:nowrap">${brand(c)}</td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td>${esc(c.reason)}</td><td>${stageChip(c)}</td><td>${waiting(c)||'<span class="mut">none</span>'}</td><td>${c.inv.status==='Closed'?esc(c.inv.cause):'<span class="mut">checking</span>'}</td><td class="num">${c.stage==='done'?'<span class="mut">closed</span>':c.age}</td></tr>`).join('')||'<tr><td colspan="10" class="mut ctr" style="padding:22px">No orders match.</td></tr>'}
   </tbody></table></div><p class="small mut">Click a row to see its full history, or to edit or move the order.</p>`;
@@ -1032,21 +1032,39 @@ function twoPane(tab,list,detail,emptyMsg){
 }
 /* EPC history in the same columns as SWIMS inventory history (BigQuery staging_iora.inventory_history_report).
    Movement names are the real SWIMS movement types; documents, people and places in the draft are made up. */
-/* 7 Dec (user): no day window and no scan of all SWIMS history. Each order keeps its EPC in an "EPC" column;
-   the history is looked up ONLY for the EPCs in that column. */
-const MOVE=[[/cycle count|different item/i,'Cycle Count','CC'],[/stock take/i,'Stocktake','STK'],[/put away/i,'Stock Movement','SM'],[/from supplier/i,'Goods Inbound','GI'],[/sold/i,'POS Sale','OR'],
-  [/received by transfer/i,'Stock Transfer Outlet Receiving','STO'],[/transfer.*packed/i,'Stock Transfer Warehouse Picking','STO'],[/store return/i,'Stock Return Warehouse Receiving','SR'],[/./,'Stock Movement','SM']];
-const locType=l=>isStore(l)?'STORE':/^Z/.test(l)?'Z':'WAREHOUSE';
-function hRow(c,h,i){const m=MOVE.find(x=>x[0].test(h.e));let n=0;for(const ch of c.epc.id+h.w)n=(n*31+ch.charCodeAt(0))%9973;
-  return {w:h.w,mv:m[1],doc:m[2]+'-SAMPLE-'+String(n).padStart(4,'0'),loc:h.l.replace(/ \(.*/,''),lt:locType(h.l),sku:bad(c).sku,by:m[1]==='POS Sale'?'POS (store)':'Sample staff '+(1+n%5),note:h.e}}
-const epcTable=c=>`<div class="tw"><table><thead><tr><th>When</th><th>Movement</th><th>Document no.</th><th>Location</th><th>Location type</th><th>SKU</th><th>Done by</th></tr></thead><tbody>${c.epc.hist.map((h,i)=>{const r=hRow(c,h,i);
-  return `<tr><td style="white-space:nowrap">${r.w}</td><td><b>${esc(r.mv)}</b><br><span class="small mut">${esc(r.note)}</span></td><td class="mono" style="white-space:nowrap">${esc(r.doc)}</td><td style="white-space:nowrap">${esc(r.loc)}</td><td><span class="small">${r.lt}</span></td><td class="mono" style="white-space:nowrap">${esc(r.sku)}</td><td style="white-space:nowrap">${esc(r.by)}</td></tr>`}).join('')||`<tr><td colspan="7" class="mut">Tag history is not connected yet. Please check this tag in SWIMS.</td></tr>`}</tbody></table></div>`;
+/* TAG (EPC) from SWIMS, looked up for each open order by the daily feed (tags/{order}). c.tag = {epc, asOf, e:{sku,st,loc,to,at}, hist:[[at,movement,doc,loc]], sold:[[at,store,qty]], hn, h:[[epc,loc,status,at]], mv:[...]} */
+const tDay=t=>{const m=String(t||'').match(/^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/);return m?+m[3]+' '+MON[+m[2]-1]+(m[1]===String(new Date().getFullYear())?'':' '+m[1])+' '+m[4]:''};
+const tLoc=l=>{l=String(l||'');return /^[A-Z0-9]{3}$/.test(l)||/^T-[A-Z]{3}$/.test(l)?sname(l):l};
+const hasTag=c=>/^[0-9A-Z]{8,40}$/i.test(c.epc.id);
+const tagOf=c=>c.tag&&(c.tag.epc||'')===(hasTag(c)?String(c.epc.id).toUpperCase():'')?c.tag:null;
+const tagWait='<p class="mut">This order has not been looked up yet. It is checked at the next update (about 8:30 am, 11:15 am, 2:15 pm and 5 pm).</p>';
+const isSold=t=>(t.sold||[]).reduce((a,x)=>a+x[2],0)>0;
+function tagHint(c){const t=tagOf(c);if(!t||!hasTag(c))return '';const e=t.e,sold=isSold(t);
+  if(!e)return 'SWIMS does not know this tag. Check that it was scanned correctly.';
+  if(e.sku&&e.sku!==String(bad(c).sku).toUpperCase())return 'Wrong tag: in SWIMS this tag belongs to '+e.sku+', not to the ordered item.';
+  if(sold&&!/check ?out/i.test(e.st))return 'Sold at the till at '+tLoc(t.sold[0][1])+' on '+tDay(t.sold[0][0])+', but SWIMS still shows "'+e.st+'". It was not deducted in SWIMS.';
+  if(sold)return 'Already sold at the till at '+tLoc(t.sold[0][1])+' on '+tDay(t.sold[0][0])+'.';
+  return ''}
+function tagNow(c){if(!hasTag(c))return '<p class="mut">No tag was scanned when this order was reported, so there is no tag to look up.</p>';
+  const t=tagOf(c);if(!t)return tagWait;const e=t.e||{},sold=isSold(t),h=tagHint(c),tl=(l,v)=>`<div class="tile"><div class="l">${l}</div><div class="v" style="font-size:15px">${v}</div></div>`;
+  return `<div class="grid">${tl('SWIMS status',esc(e.st||'not found'))}${tl('Location',esc(tLoc(e.loc)||'–')+(e.to?' → '+esc(tLoc(e.to)):''))}${tl('Last change',esc(tDay(e.at)||'–'))}${tl('Sold at the till',sold?esc(tLoc(t.sold[0][1]))+'<br><span class="small mut">'+esc(tDay(t.sold[0][0]))+'</span>':'No <span class="small mut">(last 180 days)</span>')}</div>${h?`<div class="warn">${esc(h)}</div>`:''}`}
+function epcTable(c){if(!hasTag(c))return '';const t=tagOf(c);if(!t)return '';
+  if(!t.hist.length)return '<p class="mut">BigQuery has no movements for this tag. SWIMS history is incomplete there (about 4 in 10 recent tags have none), so this does not mean the tag never moved. Use the status above, or check the tag in SWIMS.</p>';
+  return `<div class="tw"><table><thead><tr><th>When</th><th>Movement</th><th>Document no.</th><th>Location</th></tr></thead><tbody>${t.hist.map(r=>`<tr><td style="white-space:nowrap">${esc(tDay(r[0]))}</td><td><b>${esc(r[1])}</b></td><td class="mono">${esc(r[2])}</td><td>${esc(tLoc(r[3]))||'–'}</td></tr>`).join('')}</tbody></table></div>`}
+const tagBlock=c=>{const t=tagOf(c);return `<h2>Tag (EPC) <span class="mono mut small">${esc(c.epc.id)}</span>${t&&t.asOf?` <span class="mut small">· SWIMS, as of ${stkFmt(t.asOf)}</span>`:''}</h2>${tagNow(c)}${epcTable(c)}`};
+/* the tags SWIMS says are in H for the missing item, so the warehouse can scan for them */
+function tagsInH(c){const t=c.tag;if(!t||c.stage==='done')return '';
+  return `<h2>Tags that should be in H <span class="mut small">for <span class="mono">${esc(bad(c).sku)}</span> · SWIMS, as of ${stkFmt(t.asOf)}</span></h2>`+(t.h.length?`<div class="tw"><table><thead><tr><th>Tag (EPC)</th><th>Location</th><th>Status</th><th>Since</th></tr></thead><tbody>${t.h.map(r=>`<tr><td class="mono">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td style="white-space:nowrap">${esc(tDay(r[3]))}</td></tr>`).join('')}</tbody></table></div>${t.hn>t.h.length?`<p class="small mut">Showing the newest ${t.h.length} of ${t.hn}.</p>`:''}`:'<p class="mut">SWIMS shows no tag of this item in H.</p>')}
+/* waiting for stock from a store: what the store sent back since the order */
+function moveBox(c){const t=c.tag;if(c.stage!=='transfer')return '';
+  return `<h2>Stock on the way from ${esc(c.transferFrom)}</h2>`+(!t?tagWait:t.mv.length?`<div class="tw"><table><thead><tr><th>Sent by the store</th><th>Document</th><th>Tag (EPC)</th><th>Tag is now</th></tr></thead><tbody>${t.mv.map(r=>`<tr><td style="white-space:nowrap">${esc(tDay(r[3]))}</td><td class="mono">${esc(r[1])}<br><span class="small mut">${esc(r[2])}</span></td><td class="mono">${esc(r[0])}</td><td>${/^H- HQ/.test(r[5])?chip('In H','green')+' ':''}${esc(r[4]||'unknown')}${r[5]?' · '+esc(tLoc(r[5])):''}<br><span class="small mut">${esc(tDay(r[6]))}</span></td></tr>`).join('')}</tbody></table></div><p class="small mut">Possible matches: same item, same store, sent since the order. It can also be a normal return, so check the document before you confirm the arrival.</p>`:'<p class="mut">SWIMS shows nothing sent back by this store for this item yet.</p>')}
 const timeline=c=>`<ul class="tl">${c.log.map(l=>`<li><b>${esc(whoName(l.w))}</b> <span class="mut small">${esc(l.w)} · ${l.t}</span><br>${esc(l.x)}</li>`).join('')}</ul>`;
 
 /* stock by location, with a recommended store */
 const locName=l=>/^Warehouse/.test(l)?'HQ warehouse (H) · shared with the online store':l;
 const sold30=(c,l)=>{const x=c.locs.find(y=>y[0]===l);return x&&x[2]||0}; /* real sales, last 28 days (daily feed) */
-const stkWhen=c=>c.stk==='ok'&&c.stkAt?new Date(c.stkAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Singapore'}):'';
+function stkFmt(t){return t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Singapore'}):''}
+const stkWhen=c=>c.stk==='ok'?stkFmt(c.stkAt):'';
 const stkOld=c=>c.stk==='ok'&&Date.now()-Date.parse(c.stkAt)>36*36e5;
 /* order from any open store of the country, also when the stock numbers are missing or late */
 function storePick(c){const o=locOrder(c),r=recIdx(c),got=new Set(o.st.map(i=>scode(c.locs[i][0]))),oth=(STORES[c.cty]||[]).filter(s=>storeOpen(s)&&!got.has(scode(s)));
@@ -1066,7 +1084,7 @@ function distTable(c,btn){const r=recIdx(c),o=locOrder(c),open=S.moreLocs===c.id
 function vMerch(){
   const list=mine().filter(c=>c.stage==='merch');
   return twoPane('merch',list,c=>{
-    const last=c.epc.hist[0],whLoc=lastWh(c);
+    const whLoc=lastWh(c);
     return `<div class="row"><h2 style="margin:0;flex:1;font-size:18px">${esc(c.order)} · <span class="mono">${esc(bad(c).sku)}</span></h2>${stageChip(c)}</div>
     <p class="mut" style="margin:4px 0 0">${esc(bad(c).d)} · need ${bad(c).q} · reported: ${esc(c.reason)}</p>
     ${c.notFoundAt?`<div class="warn">Warehouse searched ${esc(c.notFoundAt)} and did not find it.</div>`:''}
@@ -1074,29 +1092,33 @@ function vMerch(){
     ${c.stage==='transfer'?`<div class="note">Stock ordered from <b>${esc(c.transferFrom)}</b>. Waiting for it to arrive.</div><div class="row"><button class="btn pri" data-act="arrived" data-id="${c.id}">Stock arrived, send to warehouse to pack</button><button class="btn" data-act="oos" data-id="${c.id}">Transfer failed, out of stock</button></div>`
     :`${distTable(c,true)}${storePick(c)}
     <div class="grid" style="margin-top:10px;max-width:420px"><div class="tile"><div class="l">Shopify quantity</div><div class="v">${c.shopify}</div></div><div class="tile"><div class="l">Marketplace quantity</div><div class="v">${c.market||'<span class="mut" style="font-size:13px;font-weight:500">not connected yet</span>'}</div></div></div>
-    ${last?`<div class="note">Tag last seen: <b>${esc(last.l)}</b>, ${last.w}.</div>`:''}
+    ${tagHint(c)?`<div class="warn">${esc(tagHint(c))}</div>`:''}
     <label class="f" style="max-width:360px;margin-top:12px">Where should the warehouse look?<input id="loc" value="${esc(whLoc)}" placeholder="Warehouse location"></label>
     <label class="f" style="max-width:560px">Remark for the warehouse <span class="mut small">(optional, shown in the "Merchandiser remark" column)</span><input id="mdRem" placeholder="For example: system shows 1 piece, check the top shelf"></label>
     ${c.invRemark?`<div class="note">Inventory's remark to the warehouse: ${esc(c.invRemark)}</div>`:''}
     <div class="row"><button class="btn pri" data-act="tosearch" data-id="${c.id}">Ask warehouse to search</button><button class="btn" data-act="oos" data-id="${c.id}">Out of stock, send to Customer Service</button></div>`}
-    <h2>Tag (EPC) history for this order's EPC <span class="mono mut small">${c.epc.id}</span> <span class="mut small">· not connected yet, please check in SWIMS</span></h2>${epcTable(c)}
+    ${tagsInH(c)}${tagBlock(c)}
     <h2>History</h2>${timeline(c)}`;
   },'No parcels waiting for a stock check.');
 }
 
 /* live search: results follow the box as you type */
 const FIND={};
-function finderRes(key){const f=FIND[key],q=(S[key]||'').trim().toLowerCase(),hit=q?mine0().find(c=>f.match(c).some(v=>v.toLowerCase().includes(q))):null;
-  return !q?'':hit?`<div class="card">${f.show(hit)}</div>`:`<div class="card"><p class="mut" style="margin:0">Nothing found for that in the orders on this dashboard. ${key==='eq'?`Only EPCs saved in the orders' EPC column can be searched.`:'The real version searches all of BigQuery.'}</p></div>`}
-function finder(key,ph,match,show){FIND[key]={match,show};
+function finderRes(key){const f=FIND[key],q=(S[key]||'').trim().toLowerCase();if(f.custom)return q.length<3?(q?'<p class="small mut">Type at least 3 letters.</p>':''):f.custom(q);const hit=q?mine0().find(c=>f.match(c).some(v=>v.toLowerCase().includes(q))):null;
+  return !q?'':hit?`<div class="card">${f.show(hit)}</div>`:`<div class="card"><p class="mut" style="margin:0">Nothing found for that in the orders on this dashboard. Only tags scanned for an order can be searched here.</p></div>`}
+function finder(key,ph,match,show,keep){if(!keep)FIND[key]={match,show};
   return `<div class="card" style="margin-bottom:14px"><input class="inp" style="margin:0;padding:11px 12px" id="${key}" data-live="${key}" value="${esc(S[key]||'')}" placeholder="${ph}" autocomplete="off">
   <div class="row small" style="margin-top:10px"><span class="mut">Results update as you type. Try one:</span>${mine0().slice(0,3).map(c=>`<button class="btn sm mono" data-act="find" data-k="${key}" data-v="${esc(match(c)[0])}">${esc(match(c)[0])}</button>`).join('')}</div></div><div id="res-${key}">${finderRes(key)}</div>`}
-function vStock(){return finder('sq','SKU or EPC, for example TFKS0099001JS-EME-M',c=>[bad(c).sku,c.epc.id],c=>`<div class="row"><h2 style="margin:0;flex:1;font-size:18px" class="mono">${esc(bad(c).sku)}</h2>${(c.stk==='ok'?chip('Total '+c.locs.reduce((a,l)=>a+l[1],0)+' pcs','blue'):'')}</div><p class="mut" style="margin:4px 0 0">${esc(bad(c).d)} · ${esc(c.brand)} · Shopify shows ${c.shopify}</p>${distTable(c,false)}<p class="small mut" style="margin-bottom:0">To order stock for a customer's order, open the order in "Stock check & transfer".</p>`)}
-function vEpc(){return finder('eq','EPC or SKU, for example BB0000000000000001900041',c=>[c.epc.id,bad(c).sku],c=>{const h=c.epc.hist[0],sold=h&&/Sold/.test(h.e);
-  return `<div class="row"><h2 style="margin:0;flex:1;font-size:18px" class="mono">${c.epc.id}</h2>${chip(sold?'Sold':'In stock (system)',sold?'red':'green')}</div><p class="mut" style="margin:4px 0 12px"><span class="mono">${esc(bad(c).sku)}</span> · ${esc(bad(c).d)} · ${esc(c.brand)}</p>
-  <div class="grid"><div class="tile"><div class="l">Last seen at</div><div class="v" style="font-size:15px">${esc(h?h.l:'unknown')}</div></div><div class="tile"><div class="l">Last seen on</div><div class="v" style="font-size:15px">${h?h.w:'unknown'}</div></div><div class="tile"><div class="l">POS sale found</div><div class="v" style="font-size:15px">${sold?'Yes':'No'}</div></div><div class="tile"><div class="l">Deducted in SWIMS</div><div class="v" style="font-size:15px">${sold?'No ⚑':'n/a'}</div></div></div>
-  <h2>Movement history <span class="mut small">SWIMS, looked up for this EPC only (from the orders' EPC column)</span></h2>${epcTable(c)}
-  <p class="small mut">Same columns as SWIMS. In this draft the documents, places and people are made up; the movement names are the real SWIMS ones.</p>`})}
+/* stock search: every item with stock in SWIMS (item list from the daily feed) */
+FIND.sq={custom:q=>{
+  const o=mine0().find(c=>hasTag(c)&&c.epc.id.toLowerCase()===q);if(o)q=String(bad(o).sku).toLowerCase();
+  const L=itemList(S.cty,'ISTM');if(L.st!=='ok')return `<div class="card"><p class="mut" style="margin:0">${L.st==='load'?'Loading the item list…':'The item list is not available right now. Please try again later.'}</p></div>`;
+  const hit=itemFind(L.items,q,13),one=hit.length===1?hit[0]:hit.find(x=>x.sku.toLowerCase()===q);
+  if(one){const c=stockCase(S.cty,one.sku);return `<div class="card"><div class="row"><h2 style="margin:0;flex:1;font-size:18px" class="mono">${esc(one.sku)}</h2>${c.stk==='ok'?chip('Total '+c.locs.filter(l=>!isStore(l[0])||storeOpen(l[0])).reduce((a,l)=>a+l[1],0)+' pcs','blue'):''}</div><p class="mut" style="margin:4px 0 0">${esc(one.d)}${one.p?' · SWIMS price '+money({cty:S.cty},one.p):''}</p>${distTable(c,false)}<p class="small mut" style="margin-bottom:0">To order stock for a customer's order, open the order in "Stock check & transfer".</p></div>`}
+  if(!hit.length)return `<div class="card"><p class="mut" style="margin:0">No stock in ${ctyName(S.cty)} for that. Check the spelling of the SKU or name.</p></div>`;
+  return `<div class="card tw" style="padding:4px"><table><thead><tr><th>Item</th><th class="num">HQ warehouse</th><th class="num">Open stores</th><th></th></tr></thead><tbody>${hit.slice(0,12).map(x=>`<tr><td><span class="mono">${esc(x.sku)}</span><br><span class="small mut">${esc(x.d)}</span></td><td class="num"><b>${x.h}</b></td><td class="num"><b>${x.s}</b></td><td><button class="btn sm" data-act="find" data-k="sq" data-v="${esc(x.sku)}">See stores</button></td></tr>`).join('')}</tbody></table></div>${hit.length>12?'<p class="small mut">More items match. Type more of the SKU or name.</p>':''}`}};
+function vStock(){const f=FIND.sq,h=finder('sq','SKU or item name, for example AFKS0014757JS or knit top',c=>[bad(c).sku],()=>'',f);return h}
+function vEpc(){return finder('eq','EPC or SKU, for example BB0000000000000001900041',c=>[c.epc.id,bad(c).sku],c=>`<p class="mut" style="margin:0"><b>${esc(c.order)}</b> · <span class="mono">${esc(bad(c).sku)}</span> · ${esc(bad(c).d)} · ${esc(c.brand)}</p>${tagBlock(c)}${tagsInH(c)}`)}
 
 function vInvestigate(){
   const list=mine().filter(c=>c.inv.status===S.invf);
@@ -1104,10 +1126,11 @@ function vInvestigate(){
     return `<div class="row"><h2 style="margin:0;flex:1;font-size:18px">${esc(c.order)} · <span class="mono">${esc(bad(c).sku)}</span></h2>${stageChip(c)}</div>
     <p class="mut" style="margin:4px 0 0">${esc(bad(c).d)} · reported: ${esc(c.reason)} · order is now: ${STAGE[c.stage].t.toLowerCase()}</p>
     ${c.notFoundAt?`<div class="warn">Warehouse searched ${esc(c.notFoundAt)} and did not find it. Sent to you and the Merchandiser to follow up.</div>`:''}
+    ${tagHint(c)?`<div class="warn">${esc(tagHint(c))}</div>`:''}
     ${v.clue?`<div class="clue"><b>Clue from the records:</b> ${esc(v.clue)}</div>`:''}
     <div class="cols" style="grid-template-columns:1fr 1fr"><div><h3>System stock</h3><dl class="kv">${c.locs.filter(l=>!isStore(l[0])||storeOpen(l[0])).map(l=>`<dt>${esc(l[0])}</dt><dd>${l[1]==null?'–':l[1]}</dd>`).join('')}<dt>Shopify</dt><dd>${c.shopify}</dd><dt>Marketplace</dt><dd>${c.market||'<span class="mut">not connected yet</span>'}</dd></dl></div>
     <div><h3>What the teams did</h3>${timeline(c)}</div></div>
-    <h2>Tag (EPC) history for this order's EPC <span class="mono mut small">${c.epc.id}</span> <span class="mut small">· not connected yet, please check in SWIMS</span></h2>${epcTable(c)}
+    ${tagsInH(c)}${tagBlock(c)}
     <h2>Send back to the warehouse to find the EPC</h2>
     ${c.mdRemark?`<div class="note">Merchandiser's remark to the warehouse: ${esc(c.mdRemark)}</div>`:''}
     ${c.invRemark?`<div class="note">Your remark to the warehouse: ${esc(c.invRemark)}</div>`:''}
@@ -1130,17 +1153,19 @@ const custBlock=c=>{const f=S.contact&&S.contact[c.id];return `<dl class="kv"><d
 const itemsTable=c=>`<div class="tw"><table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Discount</th><th class="num">Paid</th><th></th></tr></thead><tbody>${c.items.map((it,i)=>`<tr class="${i===c.bad?'oos':''}"><td><span class="mono">${esc(it.sku)}</span><br><span class="small mut">${esc(it.d)}</span></td><td class="num">${it.q}</td><td class="num">${money(c,it.p)}</td><td class="num">${it.disc?'-'+money(c,it.disc):'0'}</td><td class="num"><b>${money(c,line(it))}</b></td><td>${i===c.bad?chip('Out of stock','red'):chip('In stock','green')}</td></tr>`).join('')}<tr><td colspan="4" class="num mut">Order total paid (from Shopify)</td><td class="num"><b>${money(c,total(c))}</b></td><td></td></tr></tbody></table></div>`;
 const draftAmount=c=>c.draft.want==='exch'?0:c.draft.want==='cancel'?total(c):line(bad(c));
 
-/* exchange item: search by SKU or name, see price and stock, choose */
-const ALT={S:'M',M:'L',L:'XL',XL:'L'};
-function catalogue(){const m={};mine0().forEach(c=>c.items.forEach((it,i)=>{const h=[...it.sku].reduce((a,ch)=>(a*7+ch.charCodeAt(0))%11,0);
-  m[it.sku]={sku:it.sku,d:it.d,p:it.p,q:i===c.bad&&c.stage!=='done'?0:1+h%5};
-  const a=ALT[it.sku.split('-').pop()];if(a){const s2=it.sku.replace(/-[^-]+$/,'-'+a);m[s2]=m[s2]||{sku:s2,d:it.d.replace(/, [^,]+$/,', '+a),p:it.p,q:1+(h+3)%4}}}));return Object.values(m)}
-function xRes(c){const q=(c.draft.exch||'').trim().toLowerCase(),b=bad(c);
-  if(!q)return '<p class="small mut" style="margin:0">Type a SKU or part of the item name to see what is in stock.</p>';
-  const hit=catalogue().filter(x=>x.sku!==b.sku&&(x.sku.toLowerCase().includes(q)||x.d.toLowerCase().includes(q))).slice(0,6);
-  if(!hit.length)return '<p class="small mut" style="margin:0">No item found for that in the orders on this dashboard. The real version searches all of BigQuery.</p>';
-  return `<div class="tw"><table><thead><tr><th>Item</th><th class="num">Price</th><th class="num">Difference</th><th class="num">In stock</th><th></th></tr></thead><tbody>${hit.map(x=>{const df=x.p-b.p,on=x.sku.toLowerCase()===q;
-    return `<tr><td><span class="mono">${esc(x.sku)}</span><br><span class="small mut">${esc(x.d)}</span></td><td class="num">${money(c,x.p)}</td><td class="num">${df?(df>0?'+':'-')+money(c,Math.abs(df)):'same price'}</td><td class="num"><b>${x.q}</b></td><td>${on?chip('✓ Chosen','green'):x.q<1?'<span class="mut">no stock</span>':`<button class="btn sm" data-act="pickx" data-id="${c.id}" data-v="${esc(x.sku)}">Choose</button>`}</td></tr>`}).join('')}</tbody></table></div>`}
+/* ITEM LIST from SWIMS (daily feed): live.js fills itemList; items = [{sku, art, d, p, h (HQ warehouse), s (open stores)}] */
+let itemList=()=>({st:'off',items:[]}),stockCase=(cty,sku)=>({id:-1,cty,items:[{sku,d:'',q:1}],bad:0,locs:[['Warehouse (H)',null]],stk:'off'});
+const brandG=sku=>{const k=String(sku||'').charAt(0).toUpperCase();return 'STM'.includes(k)&&k?k:'I'};
+function itemFind(items,q,n){const w=q.split(/\s+/).filter(Boolean),r=[];for(const x of items){const t=x.t||(x.t=(x.sku+' '+x.d).toLowerCase());if(w.every(k=>t.includes(k)))r.push(x)}
+  const sc=x=>(x.sku.toLowerCase()===q?8:0)+(x.sku.toLowerCase().startsWith(q)?4:0)+(x.h>0?2:0)+(x.s>0?1:0);return r.sort((a,b)=>sc(b)-sc(a)||b.h-a.h||(a.sku<b.sku?-1:1)).slice(0,n)}
+/* exchange item: search by SKU or name, see price and real stock, choose */
+function xRes(c){const q=(c.draft.exch||'').trim().toLowerCase(),b=bad(c),own=String(b.sku).toUpperCase(),L=itemList(c.cty,brandG(b.sku));
+  if(L.st!=='ok')return `<p class="small mut" style="margin:0">${L.st==='load'?'Loading the item list…':'Stock is not available right now. Please check with the Merchandiser before you promise an item.'}</p>`;
+  const hit=(q?itemFind(L.items,q,9):L.items.filter(x=>x.art===own.split('-')[0]).sort((a,z)=>z.h-a.h||z.s-a.s)).filter(x=>x.sku!==own).slice(0,8),sh=S.xshop&&S.xshop.sku;
+  const err=c.draft.xerr?`<div class="m-err">${esc(c.draft.xerr)}</div>`:'';
+  if(!hit.length)return err+`<p class="small mut" style="margin:0">${q?'No stock in '+ctyName(c.cty)+' for that. Try another SKU or name.':'No other size or colour of this item has stock. Type a SKU or item name to look for another item.'}</p>`;
+  return err+`${q?'':'<p class="small mut" style="margin:0 0 6px">Other sizes and colours of the same item:</p>'}<div class="tw"><table><thead><tr><th>Item</th><th class="num">SWIMS price</th><th class="num">Difference</th><th class="num">HQ warehouse</th><th class="num">Open stores</th><th></th></tr></thead><tbody>${hit.map(x=>{const df=x.p-b.p,on=x.sku.toLowerCase()===q;
+    return `<tr><td><span class="mono">${esc(x.sku)}</span><br><span class="small mut">${esc(x.d)}</span>${on&&sh===x.sku?`<br><span class="small">${S.xshop.t}</span>`:''}</td><td class="num">${x.p?money(c,x.p):'–'}</td><td class="num">${!x.p?'–':Math.abs(df)>.004?(df>0?'+':'-')+money(c,Math.abs(df)):'same price'}</td><td class="num"><b>${x.h}</b></td><td class="num"><b>${x.s}</b></td><td>${on?chip('✓ Chosen','green'):`<button class="btn sm" data-act="pickx" data-id="${c.id}" data-v="${esc(x.sku)}">Choose</button>`}${x.h<1?'<br><span class="small mut">stores only</span>':''}</td></tr>`}).join('')}</tbody></table></div>`}
 
 function vCS(){
   const list=mine().filter(c=>c.stage==='cs');
@@ -1162,7 +1187,7 @@ function vCS(){
         <label class="f">Reason for the ${kind}<select data-draft="why" data-id="${c.id}">${WHY.map(v=>`<option ${d.why===v?'selected':''}>${v}</option>`).join('')}</select></label>`}
       <label class="f">Confirmed by<select data-draft="via" data-id="${c.id}">${['WhatsApp','Phone call','Email'].map(v=>`<option ${d.via===v?'selected':''}>${v}</option>`).join('')}</select></label>
     </div>
-    ${d.want==='exch'?`<div id="xres" style="margin:2px 0 12px">${xRes(c)}</div><div class="note">Stock is looked up from BigQuery as you type, so you can tell the customer what is available. Warehouse will be told to pack the item you choose.</div>`
+    ${d.want==='exch'?`<div id="xres" data-id="${c.id}" style="margin:2px 0 12px">${xRes(c)}</div><div class="note">Stock is from SWIMS${itemList(c.cty,brandG(bad(c).sku)).at?', as of '+stkFmt(itemList(c.cty,brandG(bad(c).sku)).at):''}, not live. The warehouse will be told to pack the item you choose. "Stores only" means it must be ordered from a store first.</div>`
     :`<div class="note">Amount worked out from Shopify: <b>${money(c,draftAmount(c))}</b> as ${kind} ${d.want==='cancel'?'(whole order)':'(price '+money(c,bad(c).p*bad(c).q)+(bad(c).disc?' less discount '+money(c,bad(c).disc):'')+')'}. Reason: ${d.why.toLowerCase()}. E-commerce gets this automatically, nobody types the amount.</div>`}
     <button class="btn pri" data-act="confirm" data-id="${c.id}">Confirm customer's decision</button>`;
   },'No customers to contact.');
@@ -1269,6 +1294,7 @@ function detailModal(c){
   <p class="mut">${brand(c)} · ${c.channel} · reported ${c.date} · ${esc(c.reason)}${waiting(c)?' · waiting for <b>'+waiting(c)+'</b>':''}</p>
   ${canSeeCustomer()?`<h2>Customer</h2>${custBlock(c)}<h2>Order items</h2>${itemsTable(c)}`:`<h2>Item not found</h2><p><span class="mono">${esc(bad(c).sku)}</span> · ${esc(bad(c).d)} · quantity ${bad(c).q}</p>`}
   ${c.refund&&canSeeCustomer()?`<h2>${c.refund.type}</h2><p><b>${money(c,c.refund.amount)}</b> · reason: ${esc(c.refund.reason||'Out of stock')} · ${c.refund.status==='Done'?'done '+c.refund.doneAt:c.refund.status==='Failed'?'failed, Lark request '+c.refund.lark:'pending with E-commerce'}</p>`:''}
+  ${moveBox(c)}${['merch','search','transfer'].includes(c.stage)?tagsInH(c):''}
   <h2>Why not found</h2><p>${c.inv.status==='Closed'?`<b>${esc(c.inv.cause)}</b> · ${esc(c.inv.fix)}`:'<span class="mut">Inventory is still checking.</span>'}</p>
   ${S.role==='warehouse'?'':`<h2>Edit or move this order</h2><p class="small mut" style="margin-top:0">Plans change: the customer changes their mind, a store finds the item, stock must come from another store, a refund fails. Move the order to the right step. Every change is logged.</p>
   <div class="grid" style="grid-template-columns:1fr 1fr"><label class="f">Move to<select id="mvStep"><option value="">Choose a step</option><option value="merch">Stock check (Merchandiser)</option><option value="search">Warehouse search</option><option value="cs">Customer Service, ask the customer again</option></select></label>
@@ -1479,9 +1505,9 @@ const ACT={
   sel(c){S.sel[S.tab]=c.id},
   tosearch(c){const l=val('loc');if(!l){$('loc').focus();return false}const rm=val('mdRem');c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
   invsearch(c){const l=val('iLoc'),rm=val('iRem');if(!l){$('iLoc').focus();return false}c.searchLoc=l;c.invRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Inventory','Sent back to warehouse to find the EPC at '+l+'.'+(rm?' Remark: '+rm:''))},
-  pickx(c,t){c.draft.exch=t.dataset.v},
-  totransfer(c,t){c.transferFrom=c.locs[+t.dataset.loc][0];c.tfail='';c.stage='transfer';log(c,'Merchandiser','Ordered from '+c.transferFrom+'. Sent to Warehouse to follow up.')},
-  trpick(c){const v=($('trStore')||{}).value;if(!v){S.trErr=c.id;return}S.trErr=0;c.transferFrom=v;c.tfail='';c.stage='transfer';log(c,'Merchandiser','Ordered from '+v+'. Sent to Warehouse to follow up.')},
+  pickx(c,t){c.draft.exch=t.dataset.v;c.draft.xerr='';S.xshop=null},
+  totransfer(c,t){c.trAt=new Date().toISOString();c.transferFrom=c.locs[+t.dataset.loc][0];c.tfail='';c.stage='transfer';log(c,'Merchandiser','Ordered from '+c.transferFrom+'. Sent to Warehouse to follow up.')},
+  trpick(c){const v=($('trStore')||{}).value;if(!v){S.trErr=c.id;return}S.trErr=0;c.trAt=new Date().toISOString();c.transferFrom=v;c.tfail='';c.stage='transfer';log(c,'Merchandiser','Ordered from '+v+'. Sent to Warehouse to follow up.')},
   tarrived(c){c.stage='action';c.needShip=true;c.shipped=true;c.cs=c.cs||{at:now()};c.whTask='';log(c,'Warehouse','Stock arrived from '+c.transferFrom+'. Packed and sent.');finish(c)},
   tfail(c){c.tfail=c.transferFrom;c.transferFrom='';c.stage='merch';log(c,'Warehouse',c.tfail+' could not send the stock. Back to Merchandiser.')},
   arrived(c){c.stage='action';c.needShip=true;c.cs={at:now()};c.whTask='Stock has arrived. Pack the full order.';log(c,'Merchandiser','Stock arrived. Sent to warehouse to pack.')},
@@ -1491,7 +1517,7 @@ const ACT={
   packed(c){c.shipped=true;log(c,'Warehouse','Packed and sent.');finish(c)},
   contact(c){const x=val('cvia');c.contacts.push({t:now(),x});log(c,'Customer Service','Contact attempt: '+x.toLowerCase()+'.')},
   confirm(c){const d=c.draft,b=bad(c),rest=c.items.length-1;
-    if(d.want==='exch'){if(!d.exch.trim())return false;c.cs={want:'Exchange for another item',exch:d.exch};c.needShip=true;c.whTask=`Pack exchange item ${d.exch} instead of ${b.sku}${rest?`, with the other ${rest} item${rest>1?'s':''}`:''}.`}
+    if(d.want==='exch'){d.exch=d.exch.trim().toUpperCase();const L=itemList(c.cty,brandG(b.sku)),x=L.items.find(y=>y.sku===d.exch);d.xerr=!d.exch?'Choose an item first.':L.st==='ok'&&!x?'This SKU has no stock in SWIMS. Choose an item from the list.':'';if(d.xerr)return;c.cs={want:'Exchange for another item',exch:d.exch};c.needShip=true;c.whTask=`Pack exchange item ${d.exch} instead of ${b.sku}${rest?`, with the other ${rest} item${rest>1?'s':''}`:''}.${x&&x.h<1?' SWIMS shows none in H: order it from a store first.':''}`}
     else if(d.want==='rest'){c.cs={want:'Remove this item, send the rest'};c.needShip=rest>0;c.whTask=`Send WITHOUT ${b.sku}. Pack the other ${rest} item${rest>1?'s':''}.`;c.refund={type:d.money,amount:line(b),status:'Pending',reason:d.why}}
     else{c.cs={want:'Cancel the whole order'};c.needShip=rest>0;c.whTask='Order cancelled. Do not send. Put the other item'+(rest>1?'s':'')+' back to stock.';c.refund={type:d.money,amount:total(c),status:'Pending',reason:d.why}}
     Object.assign(c.cs,{by:(S.me?S.me.n:'Customer Service'),at:now(),via:d.via});c.stage='action';
@@ -1566,7 +1592,7 @@ setInterval(()=>{if(S.lm!=='code'||!S.cg||S.cg.busy)return;const el=$('otpLeft')
   const a=document.activeElement;if(!a||a===document.body){const f=[...document.querySelectorAll('.otp-d')].find(x=>!x.value)||document.querySelector('.otp-d:last-child');f&&f.focus()}},1000);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('wh-row'))e.target.click()});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const fm=e.target.closest&&e.target.closest('form[data-form]');if(!fm)return;e.preventDefault();if(ACT[fm.dataset.form]()!==false)render()});
-document.addEventListener('input',e=>{const ue=e.target.dataset&&e.target.dataset.ue;if(ue&&S.ued&&e.target.tagName==='INPUT'){S.ued[ue]=e.target.value;return}const x=e.target.dataset&&e.target.dataset.xs;if(x){const c=get(x);c.draft.exch=e.target.value;$('xres').innerHTML=xRes(c);return}
+document.addEventListener('input',e=>{const ue=e.target.dataset&&e.target.dataset.ue;if(ue&&S.ued&&e.target.tagName==='INPUT'){S.ued[ue]=e.target.value;return}const x=e.target.dataset&&e.target.dataset.xs;if(x){const c=get(x);c.draft.exch=e.target.value;c.draft.xerr='';$('xres').innerHTML=xRes(c);return}
   const k=e.target.dataset&&e.target.dataset.live;if(k){S[k]=e.target.value;$('res-'+k).innerHTML=finderRes(k)}});
 
 const q=new URLSearchParams(location.search);

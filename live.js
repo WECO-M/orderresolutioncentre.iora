@@ -177,6 +177,7 @@
       putLastSale(clean(v.lastSale || {}));
       savedOvr = json(SOVR); safeRender();
     }, () => {}));
+    unsubs.push((admin ? db.collection('tags') : db.collection('tags').where('cty', 'in', S.me.cty.length ? S.me.cty : ['none'])).onSnapshot(s => gotTags(s.docs.map(d => [d.id, d.data()])), e => console.warn('tags', e.code)));
     unsubs.push(db.collection('stock').doc('meta').onSnapshot(d => gotStockMeta(d.exists ? d.data() : null), e => { console.warn('stock', e.code); gotStockMeta(null); }));
     unsubs.push(db.collection('config').doc('app').onSnapshot(d => { S.selfSignup = !(d.exists && d.data().allowSelfSignup === false); savedSignup = S.selfSignup; safeRender(); }, () => {}));
     if (admin) {
@@ -210,13 +211,67 @@
     const p = {}; stk.parts.set(id, p);
     (TEST ? Promise.resolve(TESTSTOCK) : db.collection('stock').doc(id).get().then(d => (d.exists ? clean(d.data().d) : '')))
       .then(t => { p.map = new Map(t.split('\n').map(x => { const i = x.indexOf('|'); return [x.slice(0, i), x.slice(i + 1)]; })); }, e => { p.err = 1; console.warn('stock', e.code); })
-      .then(() => { if (stk.parts.get(id) === p) { CASES.forEach(putStock); safeRender(); } });
+      .then(() => { if (stk.parts.get(id) === p) { CASES.forEach(putStock); refreshSearch(); } });
   }
   function gotStockMeta(m) {
     if (m && m.src === stk.ver && stk.state === 'ok') return;
-    stk.parts.clear(); stk.ver = m ? m.src : ''; stk.at = m ? m.asOf : ''; stk.state = m ? 'ok' : 'off';
+    stk.parts.clear(); cats.clear(); catV++; stk.ver = m ? m.src : ''; stk.at = m ? m.asOf : ''; stk.state = m ? 'ok' : 'off';
     CASES.forEach(putStock); safeRender();
   }
+  /* ---------------- item list (exchange search, stock search): stock/{country}_cat_{I|S|T|M}{0-3}, read once when someone searches ---------------- */
+  const cats = new Map(); let catV = 0; const catMemo = new Map();
+  itemList = function (cty, groups) {
+    if (stk.state !== 'ok') return { st: stk.state, items: [], at: '' };
+    const ids = []; for (const g of groups) for (let k = 0; k < 4; k++) ids.push(cty + '_cat_' + g + k);
+    ids.forEach(id => { if (!cats.has(id)) getCat(id); });
+    const got = ids.map(id => cats.get(id));
+    if (got.some(x => x.err)) return { st: 'off', items: [], at: '' };
+    if (got.some(x => !x.items)) return { st: 'load', items: [], at: '' };
+    const key = cty + groups; let m = catMemo.get(key);
+    if (!m || m.v !== catV) { m = { v: catV, items: [].concat(...got.map(x => x.items)) }; catMemo.set(key, m); }
+    return { st: 'ok', items: m.items, at: stk.at };
+  };
+  function getCat(id) {
+    const p = {}; cats.set(id, p);
+    (TEST ? Promise.resolve(id.endsWith('_cat_I0') ? TESTCAT : '') : db.collection('stock').doc(id).get().then(d => (d.exists ? clean(d.data().d) : '')))
+      .then(t => { const out = [];
+        t.split('\n').forEach(x => { const [art, d, pr, vars] = x.split('|'); if (!vars) return;
+          vars.split(',').forEach(v => { const a = v.split(':'); out.push({ sku: a[0] ? art + '-' + a[0] : art, art, d, p: +pr || 0, h: +a[1], s: +a[2] }); }); });
+        p.items = out; }, e => { p.err = 1; console.warn('items', e.code); })
+      .then(() => { if (cats.get(id) === p) { catV++; if ([...cats.values()].every(x => x.items || x.err)) refreshSearch(); } });
+  }
+  /* repaint the search results without touching the box someone is typing in */
+  function refreshSearch() {
+    const x = $('xres'), c = x && get(x.dataset.id); if (c && c.draft) x.innerHTML = xRes(c);
+    const r = $('res-sq'); if (r) r.innerHTML = finderRes('sq');
+    safeRender();
+  }
+  /* a stand-in "order" so any SKU can use the stock-by-location table */
+  let psCase = null;
+  stockCase = function (cty, sku) {
+    if (!psCase || psCase.cty !== cty || psCase.items[0].sku !== sku) psCase = { id: -1, cty, items: [{ sku, d: '', q: 1 }], bad: 0 };
+    putStock(psCase); return psCase;
+  };
+  /* the live Shopify price and quantity of the exchange item someone chose */
+  const _pickx = ACT.pickx;
+  ACT.pickx = function (c, t) {
+    const r = _pickx.apply(this, arguments), sku = t.dataset.v; if (!c.store) return r;
+    const show = x => { S.xshop = { sku, t: x }; refreshSearch(); };
+    S.xshop = { sku, t: 'Checking the Shopify price…' };
+    post('stock', { sku, store: c.store }).then(a => { const v = a.ok && clean(a.variants || []).find(y => String(y.sku).toUpperCase() === sku);
+      show(!a.ok ? 'Could not check Shopify.' : v ? 'Shopify now: <b>' + esc(money(c, v.price)) + '</b> · ' + (+v.qty) + ' online' : 'Not on the online store.'); }, () => show('Could not check Shopify.'));
+    return r;
+  };
+
+  /* ---------------- tag (EPC) look-up results: tags/{order}, written by the daily feed ---------------- */
+  const TAGS = new Map();
+  function putTag(c) { c.tag = TAGS.get(String(c.id)) || null; }
+  function gotTags(docs) {
+    TAGS.clear();
+    docs.forEach(([id, d]) => { try { const t = clean(JSON.parse(d.j)); ['hist', 'sold', 'h', 'mv'].forEach(k => { t[k] = Array.isArray(t[k]) ? t[k] : []; }); TAGS.set(id, t); } catch (e) {} });
+    CASES.forEach(putTag); safeRender();
+  }
+  const TESTCAT = 'AFTEST01|Test top|59|BLK-M:2:5,BLK-L:0:3,BLK-S:1:9\nAFTEST03|Test dress|79.9|RED-S:4:0';
   const TESTSTOCK = 'AFTEST01-BLK-S|1|2|A3S:3:8,AJE:2:1,ACL:1:6,ABJ:3:1,AHF:5:0';
   /* stores with no sale in the feed count as closed; ignore the feed when it has stopped (otherwise every store would close) */
   function putLastSale(ls) {
@@ -228,7 +283,7 @@
   function gotCases(list) {
     const drafts = new Map(CASES.map(c => [c.id, c.draft]));
     CASES = list.map(doc => { let c; try { c = clean(JSON.parse(doc.j)); } catch (e) { return null; }
-      saved.set(c.id, json(strip(c))); if (drafts.get(c.id)) c.draft = drafts.get(c.id); hydrate(c); putStock(c); return c; }).filter(Boolean)
+      saved.set(c.id, json(strip(c))); if (drafts.get(c.id)) c.draft = drafts.get(c.id); hydrate(c); putStock(c); putTag(c); return c; }).filter(Boolean)
       .sort((a, b) => (b.rep || '').localeCompare(a.rep || ''));
     safeRender();
   }
@@ -240,7 +295,7 @@
   }
   /* what is saved for a case: everything except screen-only fields */
   function strip(c) {
-    const o = Object.assign({}, c); delete o.draft; delete o.age; delete o.locs; delete o.stk; delete o.stkAt; delete o.transit; // stock is looked up, never saved
+    const o = Object.assign({}, c); delete o.draft; delete o.age; delete o.locs; delete o.stk; delete o.stkAt; delete o.transit; delete o.tag; // stock is looked up, never saved
     if (o.refund && o.refund.proof && String(o.refund.proof).startsWith('blob:')) { o.refund = Object.assign({}, o.refund); delete o.refund.proof; }
     return o;
   }
@@ -414,12 +469,13 @@
         channel: 'web', cancelled: false, financial: 'PAID', fulfilment: 'UNFULFILLED', pay: 'shopify_payments', currency: 'SGD', subtotal: 108, total: 108, ship: 0, discount: 0, refunded: 0, refunds: [],
         cust: 'T*** U.', email: 't***@example.com', phone: '+65 ****0000', items: [{ sku: 'AFTEST01-BLK-S', d: 'Test top <b>, black, S', q: 1, p: 59, disc: 0, shopifyQty: 2 }, { sku: 'AFTEST02-WHT-M', d: 'Test skirt, white, M', q: 1, p: 49, disc: 0, shopifyQty: 0 }] } });
     }
+    if (action === 'stock') return Promise.resolve({ ok: true, variants: [{ sku: d.sku, price: 49.9, qty: 3 }] });
     if (action === 'contact') return Promise.resolve({ ok: true, contact: { name: 'Test User', email: 'test@example.com', phone: '+65 0000 0000' } });
     return Promise.resolve({ ok: true });
   }
 
   /* shared with mnq.js (MONOLOQ daily orders) */
-  window.ORC = { post, clean, ts, TEST, json, hooks, db: () => db, uid: () => uid, safeRender, newCase, sync: () => sync() };
+  window.ORC = { post, clean, ts, TEST, json, hooks, db: () => db, uid: () => uid, safeRender, newCase, stockOf: (cty, sku) => { const c = { cty, items: [{ sku }], bad: 0 }; putStock(c); return c; }, gotTags, sync: () => sync() };
 
   /* ---------------- go ---------------- */
   if (TEST) { bootDone(); render(); }
