@@ -128,13 +128,13 @@
       const from = l.src === 'H' ? chip('H (warehouse)', 'amber') : l.src === 'store' ? chip(sname(l.store || ''), 'blue') : '<span class="mut">–</span>';
       let todo = '<span class="mut small">' + (s[2] === 'closed' ? 'closed' : 'wait') + '</span>';
       if (s[2] === 'md' && isMd) todo = S.mnqPick === k
-        ? `<div class="td-stack"><select class="inp" id="mnqStore" style="margin:0;min-width:150px">${storeOpts(o, it)}</select>
+        ? `<div class="td-stack"><select class="inp" id="mnqStore" style="margin:0;min-width:150px"><option value="">Choose a store</option>${storeOpts(o, it)}</select>
             <button class="btn sm ok" data-act="mnqstore" data-k="${k}">Ordered</button><button class="btn sm" data-act="mnqcancel">Back</button></div>`
         : `<div class="td-stack">${l.status === 'nf' ? '' : `<button class="btn sm ok" data-act="mnqh" data-k="${k}">From H</button>`}<button class="btn sm" data-act="mnqpick" data-k="${k}">Order from store</button><button class="btn sm no" data-act="mnqnone" data-k="${k}">No stock anywhere</button></div>`;
       if (s[2] === 'wh' && (isWh || S.role === 'admin')) todo = l.status === 'pick'
         ? (S.mnqNf === k ? `<div class="td-stack"><input class="inp" id="mnqWhy" placeholder="Remark, e.g. SWIMS shows 1 at H-03-05, not there" style="margin:0;min-width:200px"><button class="btn sm no" data-act="mnqnf" data-k="${k}">Send to Merchandiser</button><button class="btn sm" data-act="mnqcancel">Back</button></div>`
-          : `<div class="td-stack"><button class="btn sm ok" data-act="mnqdone" data-k="${k}">Packed</button><button class="btn sm no" data-act="mnqnfask" data-k="${k}">Not found at H</button></div>`)
-        : `<div class="td-stack"><button class="btn sm ok" data-act="mnqdone" data-k="${k}">Arrived, packed</button><button class="btn sm no" data-act="mnqtfail" data-k="${k}">Store can't send</button></div>`;
+          : todoSel(k, 'mnqsave', `data-k="${k}"`, [['mnqdone', 'Packed'], ['mnqnfask', 'Not found at H']]))
+        : todoSel(k, 'mnqsave', `data-k="${k}"`, [['mnqdone', 'Arrived, packed'], ['mnqtfail', 'Store can\'t send, back to Merchandiser']]);
       return `<tr><td style="white-space:nowrap">${esc(sgTime(o.createdAt))}</td><td><b>${esc(o.order)}</b></td><td><span class="mono">${esc(it.sku)}</span><br><span class="small mut clip" title="${esc(it.d)}">${esc(it.d)}</span></td><td class="num">${it.q}</td><td>${stockCell(o, it)}</td>
         <td>${from}</td><td>${chip(s[0], s[1])}${l.md ? `<span class="small clip" title="${esc(l.md)}">${esc(l.md)}</span>` : ''}</td><td>${l.wh ? `<span class="small clip" title="${esc(l.wh)}">${esc(l.wh)}</span>` : '<span class="mut">–</span>'}</td><td>${todo}</td></tr>`; }).join('')
       || `<tr><td colspan="9" class="mut ctr" style="padding:22px">${MNQ.length ? 'Nothing here.' : 'No MONOLOQ orders yet. They appear by themselves after 3 pm, or press Refresh.'}</td></tr>`}
@@ -147,10 +147,11 @@
   const act = fn => (_, t) => { const [o, i] = find(t.dataset.k); if (!o) return; const r = fn(o, i, o.lines[i]); save(o); O.sync(); return r; };
   ACT.mnqpick = (_, t) => { S.mnqPick = t.dataset.k; S.mnqNf = null; };
   ACT.mnqnfask = (_, t) => { S.mnqNf = t.dataset.k; S.mnqPick = null; };
+  ACT.mnqsave = (c, t) => { const k = t.dataset.k; if (!need('td-' + k)) return false; const v = val('td-' + k); delete S.td[k]; if (['mnqdone', 'mnqnfask', 'mnqtfail'].includes(v)) return ACT[v](c, t); };
   ACT.mnqcancel = () => { S.mnqPick = null; S.mnqNf = null; };
   ACT.mnqopen = () => { S.mnqDay = 'open'; S.mnqF = 'all'; };
   ACT.mnqh = act((o, i, l) => { Object.assign(l, { src: 'H', store: '', status: 'pick', md: '' }); note(o, i, 'From H. Sent to Warehouse to pick.'); });
-  ACT.mnqstore = act((o, i, l) => { const st = val('mnqStore'); if (!st) return false;
+  ACT.mnqstore = act((o, i, l) => { const st = val('mnqStore'); if (!need('mnqStore')) return false;
     Object.assign(l, { src: 'store', store: st, status: 'transfer', md: 'Ordered from ' + sname(st) + '.' }); S.mnqPick = null;
     note(o, i, 'Ordered from ' + sname(st) + '. Warehouse to follow up.'); });
   ACT.mnqdone = act((o, i, l) => { const was = l.status; l.status = 'done'; note(o, i, was === 'transfer' ? 'Arrived from ' + sname(l.store) + '. Packed.' : 'Picked from H. Packed.'); });

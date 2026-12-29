@@ -422,6 +422,7 @@
     S.addF = { o, s, e, r }; S.addOk = false;
     if (!o) { S.addMsg = 'Type or scan the order number.'; return; }
     if (!s) { S.addMsg = 'Type or scan the item code (SKU) of the missing item.'; return; }
+    if (!r) { S.addMsg = 'Select what is wrong.'; return; }
     const on = (o.charAt(0) === '#' ? o : '#' + o).toUpperCase();
     const open = CASES.find(c => String(c.order).toUpperCase() === on && c.stage !== 'done' && bad(c) && String(bad(c).sku).toUpperCase() === s.toUpperCase());
     if (open) { S.addMsg = on + ' with this item is already on the list (' + STAGE[open.stage].t + ').'; return; }
