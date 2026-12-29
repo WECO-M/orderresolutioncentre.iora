@@ -1059,6 +1059,23 @@ function tagsInH(c){const t=c.tag;if(!t||c.stage==='done')return '';
 /* waiting for stock from a store: what the store sent back since the order */
 function moveBox(c){const t=c.tag;if(c.stage!=='transfer')return '';
   return `<h2>Stock on the way from ${esc(c.transferFrom)}</h2>`+(!t?tagWait:t.mv.length?`<div class="tw"><table><thead><tr><th>Sent by the store</th><th>Document</th><th>Tag (EPC)</th><th>Tag is now</th></tr></thead><tbody>${t.mv.map(r=>`<tr><td style="white-space:nowrap">${esc(tDay(r[3]))}</td><td class="mono">${esc(r[1])}<br><span class="small mut">${esc(r[2])}</span></td><td class="mono">${esc(r[0])}</td><td>${/^H- HQ/.test(r[5])?chip('In H','green')+' ':''}${esc(r[4]||'unknown')}${r[5]?' · '+esc(tLoc(r[5])):''}<br><span class="small mut">${esc(tDay(r[6]))}</span></td></tr>`).join('')}</tbody></table></div><p class="small mut">Possible matches: same item, same store, sent since the order. It can also be a normal return, so check the document before you confirm the arrival.</p>`:'<p class="mut">SWIMS shows nothing sent back by this store for this item yet.</p>')}
+/* Customer Service sees only who passed the order to whom, and why (user, 29 Dec). Edits, contact views and system lines are hidden, and a step that was undone by an edit is dropped. The full history stays in the order popup and the History log. */
+const SHORT=[
+  [/^Reported: (.*?)\.?$/,'Warehouse','Merchandiser',m=>m[1]==='cannot find item'?'item not found':m[1]],
+  [/^MONOLOQ: no stock|^No stock in the warehouse or any store/,'Merchandiser','Warehouse',()=>'no stock anywhere'],
+  [/^Asked warehouse to search/,'Merchandiser','Warehouse',()=>'search again'],
+  [/^Sent back to warehouse to find/,'Inventory','Warehouse',()=>'search again'],
+  [/^Ordered from (.*?)\. Sent to/,'Merchandiser','Warehouse',m=>'order from '+scode(m[1])],
+  [/^(.*?) could not send the stock/,'Warehouse','Merchandiser',m=>scode(m[1])+' has no stock'],
+  [/^Searched .*Not found/,'Warehouse','Merchandiser',()=>'not found in warehouse'],
+  [/^Out of stock/,'','Customer Service',()=>'out of stock'],
+  [/^Stock arrived\. Sent to warehouse/,'Merchandiser','Warehouse',()=>'stock arrived, pack it'],
+  [/^(Stock arrived from|Item found|Packed and sent)/,'Warehouse','',()=>'packed and sent'],
+  [/^Customer confirmed by [^:]*: ([^,.]*)/,'Customer Service','',m=>'customer chose: '+m[1]],
+  [/^Note: (Shopify already shows .*?)\.?$/,'Shopify','',m=>m[1].replace(/^Shopify already shows /,'already ')]];
+function shortSteps(c){const r=[];c.log.forEach(l=>{if(/^Order edited: moved to/.test(l.x)){if(r.length>1&&r[r.length-1].f!=='Shopify')r.pop();return}
+    for(const [re,f,to,tx] of SHORT){const m=l.x.match(re);if(m){r.push({t:l.t,f:f||l.w,to,x:tx(m)});break}}});
+  return `<ul class="tl">${r.map(k=>`<li><b>${esc(k.f)}${k.to?' → '+esc(k.to):''}</b>: ${esc(k.x)} <span class="mut small">${esc(k.t)}</span></li>`).join('')}</ul>`}
 const timeline=c=>`<ul class="tl">${c.log.map(l=>`<li><b>${esc(whoName(l.w))}</b> <span class="mut small">${esc(l.w)} · ${l.t}</span><br>${esc(l.x)}</li>`).join('')}</ul>`;
 
 /* stock by location, with a recommended store */
@@ -1173,7 +1190,7 @@ function vCS(){
   return twoPane('cs',list,c=>{
     c.draft=c.draft||{want:'rest',money:'Store credit',via:'WhatsApp',exch:'',why:'Out of stock'};const d=c.draft,multi=c.items.length>1,kind=d.money==='Store credit'?'store credit':'refund';
     return `<div class="row"><h2 style="margin:0;flex:1;font-size:18px">${esc(c.order)}</h2>${chip(c.age+' days open',c.age>3?'red':'grey')}</div>
-    <div class="cols" style="grid-template-columns:1fr 1fr"><div><h3>Customer</h3>${custBlock(c)}</div><div><h3>What happened</h3>${timeline(c)}</div></div>
+    <div class="cols" style="grid-template-columns:1fr 1fr"><div><h3>Customer</h3>${custBlock(c)}</div><div><h3>What happened</h3>${shortSteps(c)}</div></div>
     <h2>Order items</h2>${itemsTable(c)}
     <h2>Contact log</h2>${c.contacts.length?`<ul class="tl">${c.contacts.map(k=>`<li><span class="mut small">${k.t}</span> ${esc(k.x)}</li>`).join('')}</ul>`:'<p class="mut">No contact attempt yet.</p>'}
     <div class="row"><select id="cvia" class="inp" style="width:auto;margin:0"><option>WhatsApp sent</option><option>Called, no answer</option><option>Email sent</option></select><button class="btn" data-act="contact" data-id="${c.id}">Log a contact attempt</button></div>
