@@ -1020,6 +1020,8 @@ S.td={};
 /* A choice saves by itself 5 seconds later, or at once when the person clicks anything else or leaves the page (user, 29 Dec). Undo works until then.
    act = 'whauto' or 'mnqauto', opts = [[value,label],…] */
 const TD={},TD_WAIT=5000;
+/* contact log: the choice stays after logging, for that order only (user, 29 Dec) */
+S.cvia={};document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.cv;if(k)S.cvia[k]=e.target.value});
 const tdNote=k=>TD[k]?'Saving… <button class="linkb" data-act="tdundo" data-k="'+esc(k)+'">Undo</button>':'';
 function todoSel(key,act,opts){return `<div class="td-stack" data-act="noop"><select class="inp" id="td-${esc(key)}" data-td="${esc(key)}" data-tdact="${act}" aria-label="What happened" style="margin:0;min-width:190px"><option value="">Select what happened</option>${opts.map(([v,l])=>`<option value="${v}" ${S.td[key]===v?'selected':''}>${l}</option>`).join('')}</select><span class="small td-s" id="tds-${esc(key)}" role="status">${tdNote(key)}</span></div>`}
 function tdPick(k,v,act){if(TD[k])clearTimeout(TD[k].tm);delete TD[k];if(v){S.td[k]=v;TD[k]={act,tm:setTimeout(()=>tdSave(k),TD_WAIT)}}else delete S.td[k];const n=$('tds-'+k);if(n)n.innerHTML=tdNote(k)}
@@ -1232,7 +1234,7 @@ function vCS(){
     <div class="cols" style="grid-template-columns:1fr 1fr"><div><h3>Customer</h3>${custBlock(c)}</div><div><h3>What happened</h3>${shortSteps(c)}</div></div>
     <h2>Order items</h2>${itemsTable(c)}
     <h2>Contact log</h2>${c.contacts.length?`<ul class="tl">${c.contacts.map(k=>`<li><span class="mut small">${k.t}</span> ${esc(k.x)}</li>`).join('')}</ul>`:'<p class="mut">No contact attempt yet.</p>'}
-    <div class="row"><select id="cvia" class="inp" style="width:auto;margin:0" aria-label="How you contacted the customer"><option value="">Select how you contacted them</option><option>WhatsApp sent</option><option>Called</option><option>Email sent</option></select><button class="btn" data-act="contact" data-id="${c.id}">Log a contact attempt</button></div>
+    <div class="row"><select id="cvia" data-cv="${c.id}" class="inp" style="width:auto;margin:0" aria-label="How you contacted the customer"><option value="">Select how you contacted them</option>${['WhatsApp sent','Called','Email sent'].map(v=>`<option ${S.cvia[c.id]===v?'selected':''}>${v}</option>`).join('')}</select><button class="btn" data-act="contact" data-id="${c.id}">Log a contact attempt</button></div>
     <h2>Customer's decision</h2>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
       <label class="f">The customer wants to<select id="dWant" data-draft="want" data-id="${c.id}">
