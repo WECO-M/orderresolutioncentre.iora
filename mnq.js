@@ -133,13 +133,13 @@
         : `<div class="td-stack">${l.status === 'nf' ? '' : `<button class="btn sm ok" data-act="mnqh" data-k="${k}">From H</button>`}<button class="btn sm" data-act="mnqpick" data-k="${k}">Order from store</button><button class="btn sm no" data-act="mnqnone" data-k="${k}">No stock anywhere</button></div>`;
       if (s[2] === 'wh' && (isWh || S.role === 'admin')) todo = l.status === 'pick'
         ? (S.mnqNf === k ? `<div class="td-stack"><input class="inp" id="mnqWhy" placeholder="Remark, e.g. SWIMS shows 1 at H-03-05, not there" style="margin:0;min-width:200px"><button class="btn sm no" data-act="mnqnf" data-k="${k}">Send to Merchandiser</button><button class="btn sm" data-act="mnqcancel">Back</button></div>`
-          : todoSel(k, 'mnqsave', `data-k="${k}"`, [['mnqdone', 'Packed'], ['mnqnfask', 'Not found at H']]))
-        : todoSel(k, 'mnqsave', `data-k="${k}"`, [['mnqdone', 'Arrived, packed'], ['mnqtfail', 'Store can\'t send, back to Merchandiser']]);
+          : todoSel(k, 'mnqauto', [['mnqdone', 'Packed'], ['mnqnfask', 'Not found at H']]))
+        : todoSel(k, 'mnqauto', [['mnqdone', 'Arrived, packed'], ['mnqtfail', 'Store can\'t send, back to Merchandiser']]);
       return `<tr><td style="white-space:nowrap">${esc(sgTime(o.createdAt))}</td><td><b>${esc(o.order)}</b></td><td><span class="mono">${esc(it.sku)}</span><br><span class="small mut clip" title="${esc(it.d)}">${esc(it.d)}</span></td><td class="num">${it.q}</td><td>${stockCell(o, it)}</td>
         <td>${from}</td><td>${chip(s[0], s[1])}${l.md ? `<span class="small clip" title="${esc(l.md)}">${esc(l.md)}</span>` : ''}</td><td>${l.wh ? `<span class="small clip" title="${esc(l.wh)}">${esc(l.wh)}</span>` : '<span class="mut">–</span>'}</td><td>${todo}</td></tr>`; }).join('')
       || `<tr><td colspan="9" class="mut ctr" style="padding:22px">${MNQ.length ? 'Nothing here.' : 'No MONOLOQ orders yet. They appear by themselves after 3 pm, or press Refresh.'}</td></tr>`}
     </tbody></table></div>
-    <p class="small mut">"No stock anywhere" puts the order on the Warehouse page. When the warehouse clicks "Out of stock", it goes to Customer Service, who contacts the customer.</p>`;
+    <p class="small mut">"No stock anywhere" puts the order on the Warehouse page. When the warehouse selects "Out of stock", it goes to Customer Service, who contacts the customer.</p>`;
   }
 
   /* ---------- buttons ---------- */
@@ -147,7 +147,9 @@
   const act = fn => (_, t) => { const [o, i] = find(t.dataset.k); if (!o) return; const r = fn(o, i, o.lines[i]); save(o); O.sync(); return r; };
   ACT.mnqpick = (_, t) => { S.mnqPick = t.dataset.k; S.mnqNf = null; };
   ACT.mnqnfask = (_, t) => { S.mnqNf = t.dataset.k; S.mnqPick = null; };
-  ACT.mnqsave = (c, t) => { const k = t.dataset.k; if (!need('td-' + k)) return false; const v = val('td-' + k); delete S.td[k]; if (['mnqdone', 'mnqnfask', 'mnqtfail'].includes(v)) return ACT[v](c, t); };
+  /* the item may have been changed by someone else while the choice was waiting: then nothing is saved */
+  ACT.mnqauto = (k, v) => { const [o, i] = find(k); if (!o || closedByShop(o)) return; const st = o.lines[i].status;
+    if ((v === 'mnqdone' && (st === 'pick' || st === 'transfer')) || (v === 'mnqnfask' && st === 'pick') || (v === 'mnqtfail' && st === 'transfer')) ACT[v](null, { dataset: { k } }); };
   ACT.mnqcancel = () => { S.mnqPick = null; S.mnqNf = null; };
   ACT.mnqopen = () => { S.mnqDay = 'open'; S.mnqF = 'all'; };
   ACT.mnqh = act((o, i, l) => { Object.assign(l, { src: 'H', store: '', status: 'pick', md: '' }); note(o, i, 'From H. Sent to Warehouse to pick.'); });

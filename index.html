@@ -752,6 +752,7 @@ html.pro[data-theme="dark"] .banner.g-navy .bi,html.pro[data-theme="dark"] .ni.c
 .sw.owner::after{color:#d4a72c!important}
 .sw.owner.on{box-shadow:inset 0 0 0 3px #c8102e,0 0 0 2px var(--card),0 0 0 4px var(--ink)!important}
 
+.td-s:empty{display:none}.td-s{color:var(--mut)}.linkb{background:none;border:0;padding:4px 6px;font:inherit;font-weight:600;color:inherit;text-decoration:underline;cursor:pointer}
 .miss{border-color:var(--red)!important;box-shadow:0 0 0 1px var(--red)}.miss-t{display:block;color:var(--red);font-size:12px;margin-top:4px}
 .wh-row{cursor:pointer}.wh-row td:nth-child(2) b{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .wh-row:focus-visible{outline:2px solid var(--coral);outline-offset:-2px}
@@ -809,7 +810,7 @@ const ico=(k,s=20)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="n
 const art=k=>`<svg class="art" width="190" height="104" viewBox="0 0 190 104" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 92h178" stroke-dasharray="2 8" opacity=".7"/><rect x="14" y="54" width="40" height="34" rx="6" fill="rgba(255,255,255,.14)"/><path d="M34 54v12M14 66h40" opacity=".8"/><rect x="62" y="38" width="50" height="50" rx="7" fill="rgba(255,255,255,.2)"/><path d="M87 38v16M62 54h50" opacity=".8"/><circle cx="150" cy="50" r="30" fill="rgba(255,255,255,.2)"/><g transform="translate(132 32) scale(1.5)">${IC[k]}</g><circle cx="126" cy="14" r="3" fill="#fff" stroke="none" opacity=".8"/><circle cx="40" cy="30" r="2.5" fill="#fff" stroke="none" opacity=".6"/><circle cx="178" cy="88" r="2.5" fill="#fff" stroke="none" opacity=".6"/></svg>`;
 const PAGE={
   overview:{t:'Overview',s:'Every order that could not be packed, across all departments.',i:'chart',g:'navy',how:[]},
-  warehouse:{t:'Warehouse',s:'Pending parcels and why each one is pending.',i:'box',g:'amber',how:['Report a parcel you cannot pack','Do what the Status says: search, follow up or pack','Select what happened, then Save']},
+  warehouse:{t:'Warehouse',s:'Pending parcels and why each one is pending.',i:'box',g:'amber',how:['Report a parcel you cannot pack','Do what the Status says: search, follow up or pack','Select what happened, it saves by itself']},
   merch:{t:'Stock check & transfer',s:'See where the stock is, then ask the warehouse to search, order from a store, or say there is no stock. Every choice goes to the warehouse.',i:'swap',g:'blue',how:['Check stock by location','Order from the recommended store','No stock anywhere: the warehouse confirms it']},
   stock:{t:'Stock search',s:'Where is the stock right now? Search by SKU or EPC, no SWIMS file needed.',i:'stack',g:'blue',how:['Type a SKU or scan an EPC','Results appear as you type','See HQ and every store']},
   cs:{t:'Customer service',s:'Items the warehouse confirmed out of stock. Contact the customer and record what they want.',i:'chat',g:'green',how:['Contact the customer','Record their decision and the reason','Warehouse and E-commerce are told automatically']},
@@ -1012,14 +1013,23 @@ function whRefund(c){const r=c.refund;
   if(!r)return c.stage==='action'||c.stage==='done'?'<span class="mut small">no refund</span>':'<span class="mut">–</span>';
   return chip((r.type==='Store credit'?'Store credit':'Refund')+': '+(r.status==='Done'?'done':r.status==='Failed'?'failed':'pending'),r.status==='Done'?'green':r.status==='Failed'?'red':'amber');
 }
-/* warehouse answers: choose from a list, then Save (user, 29 Dec: one-click buttons were too easy to hit by accident) */
+/* warehouse answers: choose from a list, it saves by itself (user, 29 Dec: one-click buttons were too easy to hit by accident) */
 const WH_DO={found:'Found, packed and sent',notfound:'Not found, back to Merchandiser',oos:'Out of stock, send to Customer Service',packed:'Packed and sent',tarrived:'Arrived, packed and sent',tfail:"Store can't send, back to Merchandiser"};
 const whOpts=c=>c.stage==='search'?(c.mdOos?['found','oos']:['found','notfound','oos']):c.stage==='transfer'?['tarrived','tfail','oos']:c.stage==='action'&&c.needShip&&!c.shipped?['packed']:[];
 S.td={};
-/* act = what Save calls, opts = [[value,label],…]; the choice survives a refresh of the list until it is saved */
-function todoSel(key,act,attr,opts){return `<div class="td-stack" data-act="noop"><select class="inp" id="td-${esc(key)}" data-td="${esc(key)}" aria-label="What happened" style="margin:0;min-width:190px"><option value="">Select what happened</option>${opts.map(([v,l])=>`<option value="${v}" ${S.td[key]===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn sm pri" data-act="${act}" ${attr}>Save</button></div>`}
-const whTodo=c=>{const o=whOpts(c);return o.length?todoSel(c.id,'whsave',`data-id="${c.id}"`,o.map(k=>[k,WH_DO[k]])):`<span class="mut small">${c.stage==='done'?'closed':'wait'}</span>`};
-document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.td;if(k)S.td[k]=e.target.value});
+/* A choice saves by itself 5 seconds later, or at once when the person clicks anything else or leaves the page (user, 29 Dec). Undo works until then.
+   act = 'whauto' or 'mnqauto', opts = [[value,label],…] */
+const TD={},TD_WAIT=5000;
+const tdNote=k=>TD[k]?'Saving… <button class="linkb" data-act="tdundo" data-k="'+esc(k)+'">Undo</button>':'';
+function todoSel(key,act,opts){return `<div class="td-stack" data-act="noop"><select class="inp" id="td-${esc(key)}" data-td="${esc(key)}" data-tdact="${act}" aria-label="What happened" style="margin:0;min-width:190px"><option value="">Select what happened</option>${opts.map(([v,l])=>`<option value="${v}" ${S.td[key]===v?'selected':''}>${l}</option>`).join('')}</select><span class="small td-s" id="tds-${esc(key)}" role="status">${tdNote(key)}</span></div>`}
+function tdPick(k,v,act){if(TD[k])clearTimeout(TD[k].tm);delete TD[k];if(v){S.td[k]=v;TD[k]={act,tm:setTimeout(()=>tdSave(k),TD_WAIT)}}else delete S.td[k];const n=$('tds-'+k);if(n)n.innerHTML=tdNote(k)}
+function tdSave(only){const ks=Object.keys(TD).filter(k=>!only||k===only);if(!ks.length)return;
+  ks.forEach(k=>{const p=TD[k],v=S.td[k];clearTimeout(p.tm);delete TD[k];delete S.td[k];ACT[p.act](k,v);const e=$('td-'+k),n=$('tds-'+k);if(n)n.textContent='Saved';if(e){e.disabled=true;e.blur()}});
+  const L=window.ORC;if(L&&L.sync)L.sync();setTimeout(()=>L&&L.safeRender?L.safeRender():render(),0)}
+document.addEventListener('click',e=>{if(!(e.target.closest&&e.target.closest('[data-td],.td-s')))tdSave()},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)tdSave()});addEventListener('pagehide',()=>tdSave());
+const whTodo=c=>{const o=whOpts(c);return o.length?todoSel(c.id,'whauto',o.map(k=>[k,WH_DO[k]])):`<span class="mut small">${c.stage==='done'?'closed':'wait'}</span>`};
+document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.td;if(k)tdPick(k,e.target.value,e.target.dataset.tdact)});
 function vWarehouse(){
   const a=whSearch(),b=whPack(),oth=mine().filter(c=>['merch','cs'].includes(c.stage)),wait=mine().filter(c=>c.stage==='action'&&!(c.needShip&&!c.shipped)),dn=mine().filter(c=>c.stage==='done');
   const rows=S.whf==='todo'?[...a,...b]:S.whf==='done'?dn:[...a,...b,...oth,...wait];
@@ -1035,7 +1045,7 @@ function vWarehouse(){
     ${S.addMsg?`<div class="${S.addOk?'m-ok':'m-err'}">${esc(S.addMsg)}</div>`:''}</div>`:''}
   <div class="card tw" style="padding:4px"><table class="wt"><thead><tr><th>Date</th><th>Order</th><th>Item</th><th>EPC</th><th class="num">Qty</th><th>Brand</th><th>Status</th><th>Merchandiser remark</th><th>Inventory remark</th><th>Proceed</th><th>Refund</th><th>To do</th></tr></thead><tbody>
   ${rows.map(c=>{const r=whReason(c);return `<tr class="wh-row" data-act="open" data-id="${c.id}" tabindex="0" title="Click to open this order"><td>${c.date}</td><td><b>${esc(c.order)}</b></td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td class="num">${bad(c).q}</td><td>${brand(c)}</td><td>${chip(r[0],r[1])}${r[2]?`<span class="small clip" title="${esc(r[2])}">${esc(r[2])}</span>`:''}</td><td>${rmk(c.mdRemark)}</td><td>${rmk(c.invRemark)}</td><td>${whProceed(c)}</td><td>${whRefund(c)}</td><td>${whTodo(c)}</td></tr>`}).join('')||'<tr><td colspan="12" class="mut ctr" style="padding:22px">Nothing here.</td></tr>'}
-  </tbody></table></div><p class="small mut">Select what happened, then click Save. Every order you reported stays on this list, also after it was passed to another department. "Not found" and "Store can't send" go back to the Merchandiser to try another way. "Out of stock" goes to Customer Service, who contacts the customer.</p>`;
+  </tbody></table></div><p class="small mut">Select what happened. It saves by itself after a few seconds, or when you click anything else. Every order you reported stays on this list, also after it was passed to another department. "Not found" and "Store can't send" go back to the Merchandiser to try another way. "Out of stock" goes to Customer Service, who contacts the customer.</p>`;
 }
 
 function twoPane(tab,list,detail,emptyMsg){
@@ -1565,7 +1575,8 @@ const ACT={
     const say=m=>{S.soMsg=m;render();setTimeout(()=>{S.soMsg='';render()},4000)};
     (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say(r.length+' line'+(r.length===1?'':'s')+' copied. Paste into Excel or a message.'),()=>say('Could not copy. Please select the table and copy it.'));return false},
   noop(){return false},
-  whsave(c){if(!need('td-'+c.id))return false;const v=val('td-'+c.id);delete S.td[c.id];if(!whOpts(c).includes(v))return;return ACT[v](c)},
+  whauto(k,v){const c=get(k);if(c&&whOpts(c).includes(v))ACT[v](c)},
+  tdundo(c,t){const k=t.dataset.k;tdPick(k,'');const e=$('td-'+k);if(e)e.value='';return false},
   mdoos(c){const rm=val('mdRem');c.mdOos=true;c.tfail='';c.searchLoc=c.searchLoc||'HQ warehouse';c.mdRemark='No stock anywhere.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','No stock in the warehouse or any store. Sent to Warehouse to confirm.'+(rm?' Remark: '+rm:''))},
   oos(c){if(c.stage!=='search'&&c.stage!=='transfer')return false;c.mdOos=false;c.oosAt=now();c.stage='cs';log(c,'Warehouse','Out of stock confirmed. Sent to Customer Service.')},
   found(c){c.stage='done';c.inv.guess=CAUSES[2];c.inv.clue='Warehouse found it at '+c.searchLoc+' on the second search. It was probably missed when picking.';log(c,'Warehouse','Item found at '+c.searchLoc+'. Packed and sent.')},
