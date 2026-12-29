@@ -178,6 +178,10 @@
   document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.mnqday !== undefined) { S.mnqDay = e.target.value; render(); } });
 
   /* ---------- local test data (made up) ---------- */
+  /* store orders for the Merchandiser's "Ordered from stores" list */
+  O.mnqStore = cty => MNQ.filter(o => o.cty === cty).flatMap(o => o.items.flatMap((it, i) =>
+    storeOrdersOf(o.log.filter(l => l.i === i), o.createdAt, o.lines[i].status === 'transfer' && !closedByShop(o)).map(x => Object.assign(x, { order: o.order, sku: it.sku, d: it.d, q: it.q }))));
+
   function testOrders() {
     const t = todayBatch(), at = h => new Date(Date.parse(t + 'T00:00:00+08:00') + h * 3600e3).toISOString();
     const mk = (id, cty, h, items, shop) => fromDoc(id, { cty, order: '#' + id, createdAt: at(h), batch: batchOf(at(h)), items: O.json(items), shop: O.json(shop || { fulfilment: 'UNFULFILLED' }), j: '' });

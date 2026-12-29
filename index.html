@@ -1099,9 +1099,25 @@ function distTable(c,btn){const r=recIdx(c),o=locOrder(c),open=S.moreLocs===c.id
   ${stkOld(c)?'<div class="warn">These numbers are more than a day old. Check with the store before you order.</div>':''}${c.stk==='ok'?'':`<div class="note">${c.stk==='load'?'Loading stock…':'Stock numbers are not available right now. You can still choose a store below.'}</div>`}
   <div class="tw"><table><thead><tr><th>Location</th><th class="num">Quantity</th><th class="num">Sold, last 28 days</th><th></th></tr></thead><tbody>${shown(o.wh).map(i=>[c.locs[i],i]).map(([l,i])=>{const st=isStore(l[0]);return `<tr><td>${esc(locName(l[0]))} ${i===r?chip('★ Recommended','green'):''}</td><td class="num"><b>${l[1]==null?'–':l[1]}</b></td><td class="num">${st?sold30(c,l[0]):'<span class="mut">online orders</span>'}</td><td>${l[1]==null?'':l[1]<1?'<span class="mut">no stock</span>':st?(btn?`<button class="btn sm ${i===r?'pri':''}" data-act="totransfer" data-id="${c.id}" data-loc="${i}">I've ordered from ${esc(l[0])}</button>`:''):'<span class="mut">warehouse search</span>'}</td></tr>`}).join('')}${rest>0?`<tr><td colspan="4" class="ctr" style="padding:8px"><button class="btn sm" data-act="morelocs" data-id="${c.id}">${open?'Show fewer stores':`View more (${rest} more store${rest===1?'':'s'})`}</button></td></tr>`:''}${c.stk==='ok'&&!o.st.length?`<tr><td colspan="4" class="mut">No open store in ${c.cty==='SG'?'Singapore':'Malaysia'} has this item.</td></tr>`:''}</tbody></table></div>${c.transit?`<p class="small mut" style="margin:8px 0 0">${c.transit} more on the way to stores.</p>`:''}`}
 
+/* ORDERED FROM STORES (user, 29 Dec): every "I've ordered from…" the merchandiser clicked, so they can look back and place the orders.
+   Built from each order's saved history, so nothing extra is stored and earlier orders are included. */
+function logTime(t,base){const m=String(t||'').match(/^(\d+) (\w{3}) (\d\d):(\d\d)/);if(!m)return 0;const b=new Date(base||Date.now()),d=new Date(b.getFullYear(),MON.indexOf(m[2]),+m[1],+m[3],+m[4]);if(d-b<-864e5*2)d.setFullYear(d.getFullYear()+1);return +d}
+function storeOrdersOf(log,base,open){const r=[];log.forEach((l,i)=>{const m=String(l.x).match(/^Ordered from (.*?)\. (Sent to )?Warehouse/);if(!m)return;let st=open?['Waiting','amber']:['Closed','grey'];
+    for(const n of log.slice(i+1)){if(/could not send/.test(n.x)){st=["Store can't send",'red'];break}if(/^(Stock arrived|Arrived from)/.test(n.x)){st=['Arrived','green'];break}if(/^Out of stock/.test(n.x)){st=['Out of stock','red'];break}if(/^Order edited|^Ordered from/.test(n.x)){st=['Changed, not needed','grey'];break}}
+    r.push({t:l.t,ts:logTime(l.t,base),store:m[1],st:st[0],col:st[1]})});return r}
+function storeOrders(){const r=[];mine().forEach(c=>{const b=bad(c);storeOrdersOf(c.log,c.rep,c.stage==='transfer').forEach(x=>r.push(Object.assign(x,{id:c.id,order:c.order,sku:b.sku,d:b.d,q:b.q})))});
+  if((!S.f.brand||S.f.brand==='MONOLOQ')&&window.ORC&&ORC.mnqStore)r.push(...ORC.mnqStore(S.cty));return r.sort((a,b)=>b.ts-a.ts)}
+const soShown=()=>storeOrders().filter(x=>(S.sof!=='wait'||x.st==='Waiting')&&(!S.soS||x.store===S.soS));
+function vStoreOrders(){S.sof=S.sof||'all';const all=storeOrders(),w=all.filter(x=>x.st==='Waiting').length,by={};all.forEach(x=>{by[x.store]=(by[x.store]||0)+1});if(S.soS&&!by[S.soS])S.soS='';const rows=soShown();
+  return `<div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">${seg('sof',[['all','All ('+all.length+')'],['wait','Waiting for stock ('+w+')']])}<select class="inp" id="soStore" aria-label="Store" style="margin:0;width:auto"><option value="">All stores</option>${Object.keys(by).sort().map(k=>`<option value="${esc(k)}" ${S.soS===k?'selected':''}>${esc(k)} (${by[k]})</option>`).join('')}</select><span class="sp"></span>${S.soMsg?`<span class="small mut">${esc(S.soMsg)}</span>`:''}<button class="btn" data-act="socopy" ${rows.length?'':'disabled'}>Copy this list</button></div>
+  <div class="card tw" style="padding:4px"><table><thead><tr><th>Ordered on</th><th>Order</th><th>Item</th><th class="num">Qty</th><th>Store</th><th>Status</th></tr></thead><tbody>${rows.map(x=>`<tr ${x.id?`class="wh-row" data-act="open" data-id="${x.id}" tabindex="0" title="Click to open this order"`:''}><td style="white-space:nowrap">${esc(x.t)}</td><td><b>${esc(x.order)}</b></td><td><span class="mono">${esc(x.sku)}</span><br><span class="small mut">${esc(x.d)}</span></td><td class="num">${x.q}</td><td>${esc(x.store)}</td><td>${chip(x.st,x.col)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut ctr" style="padding:22px">No store orders here yet.</td></tr>'}</tbody></table></div>
+  <p class="small mut">This is a record of what you clicked. It does not create the transfer in SWIMS. MONOLOQ daily orders stay here for 7 days, or longer while they are open.</p>`}
+
 function vMerch(){
-  const list=mine().filter(c=>c.stage==='merch');
-  return twoPane('merch',list,c=>{
+  const list=mine().filter(c=>c.stage==='merch');S.mdf=S.mdf||'todo';
+  const top=`<div style="margin-bottom:14px">${seg('mdf',[['todo','To check ('+list.length+')'],['so','Ordered from stores ('+storeOrders().length+')']])}</div>`;
+  if(S.mdf==='so')return top+vStoreOrders();
+  return top+twoPane('merch',list,c=>{
     const whLoc=lastWh(c);
     return `<div class="row"><h2 style="margin:0;flex:1;font-size:18px">${esc(c.order)} · <span class="mono">${esc(bad(c).sku)}</span></h2>${stageChip(c)}</div>
     <p class="mut" style="margin:4px 0 0">${esc(bad(c).d)} · need ${bad(c).q} · reported: ${esc(c.reason)}</p>
@@ -1250,6 +1266,7 @@ function ufApply(){const t=document.getElementById('uTable');if(!t)return;const 
   t.querySelectorAll('tbody tr[data-uq]').forEach(tr=>{all++;const d=tr.dataset,ok=(!f.q||d.uq.includes(f.q.toLowerCase()))&&(!f.c||d.uc.split(',').includes(f.c))&&(!f.b||d.ub==='*'||d.ub.split('|').includes(f.b))&&(!f.s||(d.us==='*'?d.uc.split(',').some(c=>STORES[c]&&STORES[c].includes(f.s)):d.us.split('|').includes(f.s)))&&(!f.r||d.ur===f.r)&&(!f.st||d.ust===f.st);tr.style.display=ok?'':'none';if(ok)n++});
   const e=document.getElementById('ufN');if(e)e.textContent=n===all?all+' users':n+' of '+all+' users'}
 document.addEventListener('input',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.uf;if(k===undefined)return;S.uf[k]=e.target.value;if(k==='c'&&S.uf.s&&!(STORES[e.target.value]||[]).includes(S.uf.s)&&e.target.value)S.uf.s='';ufApply()});
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='soStore'){S.soS=e.target.value;render()}});
 document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.uf;if(k===undefined)return;S.uf[k]=e.target.value;if(k==='c')render();else ufApply()});
 function vSettings(){
   const roles=Object.keys(RPERM);let body='';
@@ -1530,6 +1547,9 @@ const ACT={
   tfail(c){c.tfail=c.transferFrom;c.transferFrom='';c.stage='merch';log(c,'Warehouse',c.tfail+' could not send the stock. Back to Merchandiser.')},
   arrived(c){c.stage='action';c.needShip=true;c.cs={at:now()};c.whTask='Stock has arrived. Pack the full order.';log(c,'Merchandiser','Stock arrived. Sent to warehouse to pack.')},
   /* the merchandiser never sends an order to Customer Service: the warehouse confirms "Out of stock" first (user, 29 Dec) */
+  socopy(){const r=soShown(),t=[['Ordered on','Order','SKU','Item','Qty','Store','Status'],...r.map(x=>[x.t,x.order,x.sku,x.d,x.q,x.store,x.st])].map(a=>a.map(v=>String(v==null?'':v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
+    const say=m=>{S.soMsg=m;render();setTimeout(()=>{S.soMsg='';render()},4000)};
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say(r.length+' line'+(r.length===1?'':'s')+' copied. Paste into Excel or a message.'),()=>say('Could not copy. Please select the table and copy it.'));return false},
   mdoos(c){const rm=val('mdRem');c.mdOos=true;c.tfail='';c.searchLoc=c.searchLoc||'HQ warehouse';c.mdRemark='No stock anywhere.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','No stock in the warehouse or any store. Sent to Warehouse to confirm.'+(rm?' Remark: '+rm:''))},
   oos(c){if(c.stage!=='search'&&c.stage!=='transfer')return false;c.mdOos=false;c.oosAt=now();c.stage='cs';log(c,'Warehouse','Out of stock confirmed. Sent to Customer Service.')},
   found(c){c.stage='done';c.inv.guess=CAUSES[2];c.inv.clue='Warehouse found it at '+c.searchLoc+' on the second search. It was probably missed when picking.';log(c,'Warehouse','Item found at '+c.searchLoc+'. Packed and sent.')},
