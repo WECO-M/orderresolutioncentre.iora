@@ -1232,7 +1232,7 @@ function vCS(){
     <div class="cols" style="grid-template-columns:1fr 1fr"><div><h3>Customer</h3>${custBlock(c)}</div><div><h3>What happened</h3>${shortSteps(c)}</div></div>
     <h2>Order items</h2>${itemsTable(c)}
     <h2>Contact log</h2>${c.contacts.length?`<ul class="tl">${c.contacts.map(k=>`<li><span class="mut small">${k.t}</span> ${esc(k.x)}</li>`).join('')}</ul>`:'<p class="mut">No contact attempt yet.</p>'}
-    <div class="row"><select id="cvia" class="inp" style="width:auto;margin:0" aria-label="How you contacted the customer"><option value="">Select how you contacted them</option><option>WhatsApp sent</option><option>Called, no answer</option><option>Email sent</option></select><button class="btn" data-act="contact" data-id="${c.id}">Log a contact attempt</button></div>
+    <div class="row"><select id="cvia" class="inp" style="width:auto;margin:0" aria-label="How you contacted the customer"><option value="">Select how you contacted them</option><option>WhatsApp sent</option><option>Called</option><option>Email sent</option></select><button class="btn" data-act="contact" data-id="${c.id}">Log a contact attempt</button></div>
     <h2>Customer's decision</h2>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
       <label class="f">The customer wants to<select id="dWant" data-draft="want" data-id="${c.id}">
