@@ -753,6 +753,7 @@ html.pro[data-theme="dark"] .banner.g-navy .bi,html.pro[data-theme="dark"] .ni.c
 .sw.owner.on{box-shadow:inset 0 0 0 3px #c8102e,0 0 0 2px var(--card),0 0 0 4px var(--ink)!important}
 
 .td-s:empty{display:none}.td-s{color:var(--mut)}.linkb{background:none;border:0;padding:4px 6px;font:inherit;font-weight:600;color:inherit;text-decoration:underline;cursor:pointer}
+.drop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;flex:1 1 300px}.drop.over{border-color:var(--coral);background:color-mix(in srgb,var(--coral) 9%,transparent)}.drop-m{color:var(--red)}.drop-m:empty{display:none}.picb{padding:0;border:0;background:none;cursor:pointer;line-height:0}.picb img{height:42px;border-radius:8px;border:1px solid var(--line)}
 .miss{border-color:var(--red)!important;box-shadow:0 0 0 1px var(--red)}.miss-t{display:block;color:var(--red);font-size:12px;margin-top:4px}
 .wh-row{cursor:pointer}.wh-row td:nth-child(2) b{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .wh-row:focus-visible{outline:2px solid var(--coral);outline-offset:-2px}
@@ -1019,6 +1020,24 @@ const whOpts=c=>c.stage==='search'?(c.mdOos?['found','oos']:['found','notfound',
 S.td={};
 /* A choice saves by itself 2 seconds later (was 5, too slow for the user), or at once when the person clicks anything else or leaves the page (user, 29 Dec). Undo works until then.
    act = 'whauto' or 'mnqauto', opts = [[value,label],…] */
+/* REFUND PICTURES (user, 29 Dec): choose or drag and drop. Shrunk in the browser to a small JPEG and saved inside the order, so every allowed colleague sees it. */
+S.upMsg={};const PIC_MAX=160000;
+const picOk=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p||'')?p:'';
+async function shrinkPic(f){const u=URL.createObjectURL(f);try{const im=new Image();await new Promise((r,x)=>{im.onload=r;im.onerror=()=>x(new Error('type'));im.src=u});
+    for(const side of [1400,1100,850,650])for(const q of [.8,.65,.5]){const k=Math.min(1,side/Math.max(im.naturalWidth,im.naturalHeight)),v=document.createElement('canvas');v.width=Math.max(1,Math.round(im.naturalWidth*k));v.height=Math.max(1,Math.round(im.naturalHeight*k));
+      const g=v.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,v.width,v.height);g.drawImage(im,0,0,v.width,v.height);const d=v.toDataURL('image/jpeg',q);if(d.length<=PIC_MAX)return d}
+    throw new Error('big')}finally{URL.revokeObjectURL(u)}}
+async function putPic(id,f){const say=m=>{S.upMsg[id]=m;const e=$('up'+id);if(e)e.textContent=m};
+  if(f.type&&!f.type.startsWith('image/'))return say('Only pictures can be uploaded, for example a screenshot.');
+  say('Uploading…');let d;try{d=await shrinkPic(f)}catch(e){return say(e.message==='big'?'This picture is too large. Please use a smaller one.':'This picture cannot be opened. Please use a JPG or PNG.')}
+  const c=get(id);if(!c||!c.refund||c.refund.status==='Done')return say('This refund is already closed.');
+  const had=picOk(c.refund.proof);c.refund.proof=d;S.upMsg[id]='';log(c,'E-commerce',had?'Picture changed.':'Picture uploaded.');
+  const keep={};document.querySelectorAll('#app input[id^="ref"],#app select[id^="fw"]').forEach(e=>{keep[e.id]=e.value});if(window.ORC&&ORC.sync)ORC.sync();render();Object.keys(keep).forEach(k=>{const e=$(k);if(e)e.value=keep[k]})}
+const hasFile=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files'),dropOf=e=>e.target.closest&&e.target.closest('[data-drop]');
+/* a file dropped beside the box must not replace the page */
+document.addEventListener('dragover',e=>{if(!hasFile(e))return;e.preventDefault();const b=dropOf(e);e.dataTransfer.dropEffect=b?'copy':'none';document.querySelectorAll('.drop.over').forEach(x=>{if(x!==b)x.classList.remove('over')});if(b)b.classList.add('over')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.querySelectorAll('.drop.over').forEach(x=>x.classList.remove('over'))});
+document.addEventListener('drop',e=>{if(!hasFile(e))return;e.preventDefault();document.querySelectorAll('.drop.over').forEach(x=>x.classList.remove('over'));const b=dropOf(e),f=e.dataTransfer.files[0];if(b&&f)putPic(b.dataset.drop,f)});
 const TD={},TD_WAIT=2000;
 /* contact log: the choice stays after logging, for that order only (user, 29 Dec) */
 S.cvia={};document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.cv;if(k)S.cvia[k]=e.target.value});
@@ -1269,7 +1288,7 @@ function checks(c){
 function vPay(sc){
   const mk=pays(sc),tv=sc?['Pending','Done']:['Pending','Failed','Done'];if(!tv.includes(S.rf))S.rf='Pending';
   const all=mk.filter(c=>c.refund.status===S.rf),cnt=v=>mk.filter(c=>c.refund.status===v).length;
-  const up=c=>`<label class="btn" style="cursor:pointer">📎 ${c.refund.proof?'Change picture':'Upload picture'}<input type="file" accept="image/*" hidden data-up="${c.id}"></label>${c.refund.proof?`<a href="${c.refund.proof}" target="_blank" rel="noopener"><img src="${c.refund.proof}" alt="Uploaded picture" style="height:42px;border-radius:8px;border:1px solid var(--line);vertical-align:middle"></a>`:'<span class="mut small">no picture yet</span>'}`;
+  const up=c=>{const h=picOk(c.refund.proof);return `<div class="drop" data-drop="${c.id}"><label class="btn" style="cursor:pointer">📎 ${h?'Change picture':'Choose a picture'}<input type="file" accept="image/*" hidden data-up="${c.id}"></label>${h?`<button class="picb" data-act="viewpic" data-id="${c.id}" title="View picture"><img src="${h}" alt="Uploaded picture"></button><span class="small mut">or drag a new one here</span>`:'<span class="small mut">or drag it here</span>'}<span class="small drop-m" id="up${c.id}" role="status">${esc(S.upMsg[c.id]||'')}</span></div>`};
   const rem=c=>`<input class="inp" id="ref${c.id}" placeholder="Remark (optional)" style="margin:0;flex:1;min-width:190px;width:auto">`;
   return `<div style="margin-bottom:14px">${seg('rf',tv.map(v=>[v,(v==='Failed'?'⚑ Failed, raise in Lark':v)+' ('+cnt(v)+')']))}</div>
   ${all.map(c=>{const r=c.refund,ch=checks(c),w=ch.some(x=>x[0]==='w'),b=bad(c),whole=c.cs.want==='Cancel the whole order';
@@ -1277,7 +1296,7 @@ function vPay(sc){
     <div class="cols"><div><h3>Customer and payment</h3>${custBlock(c)}<dl class="kv"><dt>Order total paid</dt><dd>${money(c,total(c))}</dd></dl></div>
     <div><h3>What to pay back</h3><dl class="kv"><dt>Out of stock</dt><dd class="mono">${esc(b.sku)}</dd><dt>Item price</dt><dd>${money(c,b.p*b.q)}</dd><dt>Discount share</dt><dd>${b.disc?'-'+money(c,b.disc):'none'}</dd><dt>Customer chose</dt><dd>${esc(c.cs.want)}</dd><dt>Reason</dt><dd>${esc(r.reason||'Out of stock')}</dd><dt>${sc?'Store credit':'Refund'}</dt><dd><b>${money(c,r.amount)}</b>${whole?' (whole order)':''}</dd><dt>Pay to</dt><dd>${sc?'Store credit to '+c.email:esc(c.pay)}</dd></dl></div>
     <div><h3>Checks before paying</h3><ul class="checks">${ch.map(x=>`<li class="${x[0]}">${esc(x[1])}</li>`).join('')}</ul></div></div>
-    ${r.status==='Done'?`<div class="note">Done on ${r.doneAt} by ${esc(r.by)}${r.failAt?' through Lark':''}. Remark: ${esc(r.ref)||'none'}. ${r.proof?`<a href="${r.proof}" target="_blank" rel="noopener">View picture</a>`:'No picture.'}</div>`
+    ${r.status==='Done'?`<div class="note">Done on ${r.doneAt} by ${esc(r.by)}${r.failAt?' through Lark':''}. Remark: ${esc(r.ref)||'none'}. ${picOk(r.proof)?`<button class="linkb" data-act="viewpic" data-id="${c.id}">View picture</button>`:'No picture.'}</div>`
     :r.status==='Failed'?`<div class="warn">⚑ Refund failed in Shopify: ${esc(r.failWhy)}. (${r.failAt}) <b>Please raise the refund request in Lark yourself.</b> Nothing is sent automatically.</div>
       <div class="row">${up(c)}${rem(c)}<button class="btn pri" data-act="paid" data-id="${c.id}">Lark refund paid, mark as done</button></div>`
     :`${w?`<div class="warn">Possible double refund. <label style="font-weight:400"><input type="checkbox" data-act="ack" data-id="${c.id}" ${c.ack?'checked':''}> I checked Shopify and this payment is still needed</label></div>`:''}
@@ -1563,6 +1582,7 @@ const ACT={
     const c={id:Date.now(),cty:S.cty,brand:'iORA',order:o,date:TODAY,age:0,channel:'Online store',cust:'(from Shopify)',phone:'(from Shopify)',email:'(from Shopify)',pay:'(from Shopify)',items:[{sku:s,d:'Details come from Shopify',q:1,p:0,disc:0}],bad:0,reason:r,stage:'merch',contacts:[],ship:0,shopify:0,market:0,locs:[['Warehouse (H)',0]],inv:{status:'Open',clue:''},epc:{id:e||'(no tag scanned)',hist:[]},log:[]};
     CASES.unshift(c);log(c,'Warehouse','Reported: '+r.toLowerCase()+'.');S.form=false},
   open(c){if(!c||String(getSelection()))return false;S.cdel=null;$('modal').innerHTML=detailModal(c);return false},
+  viewpic(c){const h=c&&c.refund&&picOk(c.refund.proof);if(h)$('modal').innerHTML=`<div class="modal" data-act="close"><div class="card" style="max-width:900px"><div class="row"><h2 style="flex:1;font-size:19px;margin:0">${esc(c.order)}: refund picture</h2><button class="btn" data-act="close">Close</button></div><img src="${h}" alt="Refund picture" style="display:block;max-width:100%;margin:12px auto 0;border-radius:8px"></div></div>`;return false},
   close(){S.cdel=null;$('modal').innerHTML='';return false},
   cdelno(c){S.cdel=null;if(c)$('modal').innerHTML=detailModal(c);const d=$('delWhy');if(d)d.scrollIntoView({block:'center'});return false},
   cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){if(!need('delWhy'))return false;S.cdelWhy=$('delWhy').value;S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=S.cdelWhy;sw.disabled=true}const wb=document.querySelector('#modal .del-warn');if(wb)wb.scrollIntoView({block:'center'});return false}
@@ -1598,7 +1618,7 @@ const ACT={
     log(c,'Customer Service',`Customer confirmed by ${d.via}: ${c.cs.want.toLowerCase()}${c.refund?', '+c.refund.type.toLowerCase()+' '+money(c,c.refund.amount)+'. Reason: '+d.why.toLowerCase():''}.`);finish(c)},
   ack(c){c.ack=!c.ack},
   paid(c){const ref=val('ref'+c.id),r=c.refund;Object.assign(r,{status:'Done',doneAt:TODAY,by:(S.me?S.me.n:'E-commerce'),ref});
-    log(c,'E-commerce',`${r.type} ${money(c,r.amount)} done${r.failAt?' through Lark':''}.${ref?' Remark: '+ref+'.':''}${r.proof?' Picture attached.':''}`);S.rf='Done';finish(c)},
+    log(c,'E-commerce',`${r.type} ${money(c,r.amount)} done${r.failAt?' through Lark':''}.${ref?' Remark: '+ref+'.':''}${picOk(r.proof)?' Picture attached.':''}`);S.rf='Done';finish(c)},
   failed(c){if(!need('fw'+c.id))return false;const r=c.refund;Object.assign(r,{status:'Failed',failWhy:val('fw'+c.id),failAt:now()});/* TEMPORARY (user, 29 Dec): nothing is connected to Lark, staff raise it themselves */log(c,'E-commerce','Refund failed in Shopify: '+r.failWhy.toLowerCase()+'. To be raised in Lark by E-commerce.');S.rf='Failed'},
   dup(c){Object.assign(c.refund,{status:'Done',doneAt:TODAY,by:(S.me?S.me.n:'E-commerce'),ref:'Already refunded earlier, not paid again'});log(c,'E-commerce','Found an earlier refund in Shopify. Closed without paying again.');S.rf='Done';finish(c)},
   closeinv(c){if(!need('iCause','iFix'))return false;Object.assign(c.inv,{status:'Closed',cause:val('iCause'),fix:val('iFix'),note:val('iNote'),at:TODAY});log(c,'Inventory',`Why not found: ${c.inv.cause.toLowerCase()}. ${c.inv.fix}.`)},
@@ -1646,7 +1666,7 @@ document.addEventListener('change',e=>{
   if(d.draft){const c=get(d.id);c.draft[d.draft]=t.value;if(t.tagName==='SELECT')render()}
   else if(d.f){S.f[d.f]=t.value;render()}
   else if(d.fcty!==undefined){S.cty=t.value;render()}
-  else if(d.up){const c=get(d.up),fl=t.files[0];if(fl){c.refund.proof=URL.createObjectURL(fl);log(c,'E-commerce','Picture uploaded: '+fl.name+'.');render()}}
+  else if(d.up){const fl=t.files[0];t.value='';if(fl)putPic(d.up,fl)}
   else if(d.store!==undefined){const k=d.store,was=storeOpen(k);if(t.value)SOVR[k]=t.value;else delete SOVR[k];sysLog(sname(k)+': '+(t.value?'set to '+t.value.toUpperCase():'back to automatic')+' (now '+(storeOpen(k)?'open':'closed')+(was===storeOpen(k)?', no change':'')+').');render()}
   else if(d.perm){RPERM[d.r][+d.perm]=t.checked;sysLog(`Role "${d.r}": ${t.checked?'allowed':'removed'} "${PERMS[+d.perm]}".`)}
   else if(d.ue&&S.ued){S.ued[d.ue]=t.value}
