@@ -1017,9 +1017,9 @@ function whRefund(c){const r=c.refund;
 const WH_DO={found:'Found, packed and sent',notfound:'Not found, back to Merchandiser',oos:'Out of stock, send to Customer Service',packed:'Packed and sent',tarrived:'Arrived, packed and sent',tfail:"Store can't send, back to Merchandiser"};
 const whOpts=c=>c.stage==='search'?(c.mdOos?['found','oos']:['found','notfound','oos']):c.stage==='transfer'?['tarrived','tfail','oos']:c.stage==='action'&&c.needShip&&!c.shipped?['packed']:[];
 S.td={};
-/* A choice saves by itself 5 seconds later, or at once when the person clicks anything else or leaves the page (user, 29 Dec). Undo works until then.
+/* A choice saves by itself 2 seconds later (was 5, too slow for the user), or at once when the person clicks anything else or leaves the page (user, 29 Dec). Undo works until then.
    act = 'whauto' or 'mnqauto', opts = [[value,label],…] */
-const TD={},TD_WAIT=5000;
+const TD={},TD_WAIT=2000;
 /* contact log: the choice stays after logging, for that order only (user, 29 Dec) */
 S.cvia={};document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.cv;if(k)S.cvia[k]=e.target.value});
 const tdNote=k=>TD[k]?'Saving… <button class="linkb" data-act="tdundo" data-k="'+esc(k)+'">Undo</button>':'';
@@ -1047,7 +1047,7 @@ function vWarehouse(){
     ${S.addMsg?`<div class="${S.addOk?'m-ok':'m-err'}">${esc(S.addMsg)}</div>`:''}</div>`:''}
   <div class="card tw" style="padding:4px"><table class="wt"><thead><tr><th>Date</th><th>Order</th><th>Item</th><th>EPC</th><th class="num">Qty</th><th>Brand</th><th>Status</th><th>Merchandiser remark</th><th>Inventory remark</th><th>Proceed</th><th>Refund</th><th>To do</th></tr></thead><tbody>
   ${rows.map(c=>{const r=whReason(c);return `<tr class="wh-row" data-act="open" data-id="${c.id}" tabindex="0" title="Click to open this order"><td>${c.date}</td><td><b>${esc(c.order)}</b></td><td class="mono">${esc(bad(c).sku)}</td><td class="mono small">${esc(c.epc.id)}</td><td class="num">${bad(c).q}</td><td>${brand(c)}</td><td>${chip(r[0],r[1])}${r[2]?`<span class="small clip" title="${esc(r[2])}">${esc(r[2])}</span>`:''}</td><td>${rmk(c.mdRemark)}</td><td>${rmk(c.invRemark)}</td><td>${whProceed(c)}</td><td>${whRefund(c)}</td><td>${whTodo(c)}</td></tr>`}).join('')||'<tr><td colspan="12" class="mut ctr" style="padding:22px">Nothing here.</td></tr>'}
-  </tbody></table></div><p class="small mut">Select what happened. It saves by itself after a few seconds, or when you click anything else. Every order you reported stays on this list, also after it was passed to another department. "Not found" and "Store can't send" go back to the Merchandiser to try another way. "Out of stock" goes to Customer Service, who contacts the customer.</p>`;
+  </tbody></table></div><p class="small mut">Select what happened. It saves by itself after 2 seconds, or when you click anything else. Every order you reported stays on this list, also after it was passed to another department. "Not found" and "Store can't send" go back to the Merchandiser to try another way. "Out of stock" goes to Customer Service, who contacts the customer.</p>`;
 }
 
 function twoPane(tab,list,detail,emptyMsg){
