@@ -1390,6 +1390,8 @@ function vProfile(){const R=ROLES[S.role],u=S.me||{n:'Sample user',em:S.role+'@d
   <div class="row" style="margin-top:16px"><button class="btn pri" data-act="saveprofile">Save</button><button class="btn" data-act="pwreset">Email me a password reset link</button></div></div>`;
 }
 
+/* money already paid back on this order: said in the delete warning and in the admin's log (user, 29 Dec: may still be deleted) */
+const paidText=c=>{const r=c.refund;return r&&r.status==='Done'?`${r.type} ${money(c,r.amount)} was marked done on ${r.doneAt} by ${r.by}`:''};
 const DEL_OK=['merch','search','transfer','cs']; /* admin may delete before a refund / credit is set up */
 function detailModal(c){
   return `<div class="modal" data-act="close"><div class="card"><div class="row"><h2 style="flex:1;font-size:19px;margin:0">${esc(c.order)}</h2>${stageChip(c)}<button class="btn" data-act="close">Close</button></div>
@@ -1403,9 +1405,9 @@ function detailModal(c){
   <label class="f">Reason<select id="mvWhy"><option value="">Select the reason</option><option>Customer changed their mind</option><option>Store or warehouse found the item</option><option>Need to order from another store</option><option>Refund failed</option><option>Entered by mistake</option></select></label></div>
   <label class="f">Note<input id="mvNote" placeholder="Optional"></label><button class="btn pri" data-act="move" data-id="${c.id}">Save change</button>`}
   <h2>History</h2>${timeline(c)}
-  ${canDel()&&DEL_OK.includes(c.stage)?`<h2>Delete this order</h2><p class="small mut" style="margin-top:0">For an order the warehouse keyed in by mistake, before any refund or store credit. It is removed for everyone and written to the History log.</p>
+  ${canDel()&&DEL_OK.includes(c.stage)?`<h2>Delete this order</h2><p class="small mut" style="margin-top:0">For an order the warehouse keyed in by mistake, before any refund or store credit. It is removed for everyone and written to the admin's History log.</p>
   <div class="row" style="flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1;min-width:220px">Reason<select id="delWhy" data-oth><option value="">Select the reason</option><option>Entered by mistake</option><option>Wrong order number</option><option>Duplicate entry</option><option>Item was found and packed</option><option>Other</option></select></label>${S.cdel===c.id?'':`<button class="btn no" data-act="cdel" data-id="${c.id}">Delete this order</button>`}</div>
-  ${S.cdel===c.id?`<div class="m-err del-warn" style="margin-top:12px;padding:14px 16px"><b>Delete ${esc(c.order)} permanently?</b><br>This cannot be undone. The order, its items and its history are removed from the dashboard for everyone. Shopify is not changed. Your name, the reason and the time are written to the History log.<div class="row" style="margin-top:12px;gap:8px"><button class="btn no" data-act="cdel" data-id="${c.id}">Yes, delete permanently</button><button class="btn" data-act="cdelno" data-id="${c.id}">Cancel</button></div></div>`:''}`:''}</div></div>`;
+  ${S.cdel===c.id?`<div class="m-err del-warn" style="margin-top:12px;padding:14px 16px"><b>Delete ${esc(c.order)} permanently?</b><br>This cannot be undone. The order, its items and its history are removed from the dashboard for everyone. Shopify is not changed. Your name, the reason and the time are written to the admin's History log.${paidText(c)?`<br><b>Money was already paid back:</b> ${esc(paidText(c))}. The refund record and its picture will be removed too; the amount stays in the log.`:''}<div class="row" style="margin-top:12px;gap:8px"><button class="btn no" data-act="cdel" data-id="${c.id}">Yes, delete permanently</button><button class="btn" data-act="cdelno" data-id="${c.id}">Cancel</button></div></div>`:''}`:''}</div></div>`;
 }
 
 function routeSvg(){
@@ -1605,7 +1607,7 @@ const ACT={
   close(){S.cdel=null;$('modal').innerHTML='';return false},
   cdelno(c){S.cdel=null;if(c)$('modal').innerHTML=detailModal(c);const d=$('delWhy');if(d)d.scrollIntoView({block:'center'});return false},
   cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){if(!needWhy('delWhy'))return false;S.cdelWhy=whyVal('delWhy');const pick=val('delWhy'),typed=$('delWhyO')?val('delWhyO'):'';S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=pick;sw.disabled=true;const o=othSync(sw);if(o){o.value=typed;o.disabled=true}}const wb=document.querySelector('#modal .del-warn');if(wb)wb.scrollIntoView({block:'center'});return false}
-    const why=S.cdelWhy||'Entered by mistake';CASES.splice(CASES.indexOf(c),1);AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x:'Deleted this order permanently ('+why+'). Item '+(bad(c)?bad(c).sku:'')+', was at: '+STAGE[c.stage].t+'.',o:c.order,cty:c.cty});S.cdel=null;$('modal').innerHTML=''},
+    const why=S.cdelWhy||'Entered by mistake';CASES.splice(CASES.indexOf(c),1);AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x:'Deleted this order permanently ('+why+'). Item '+(bad(c)?bad(c).sku:'')+', was at: '+STAGE[c.stage].t+'.'+(paidText(c)?' MONEY ALREADY PAID BACK: '+paidText(c)+(picOk(c.refund.proof)?', with picture':'')+'.':''),o:c.order,cty:c.cty});S.cdel=null;$('modal').innerHTML=''},
   sel(c){S.sel[S.tab]=c.id},
   tosearch(c){const l=val('loc');if(!need('loc'))return false;const rm=val('mdRem');c.mdOos=false;c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
   invsearch(c){const l=val('iLoc'),rm=val('iRem');if(!need('iLoc'))return false;c.mdOos=false;c.searchLoc=l;c.invRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Inventory','Sent back to warehouse to find the EPC at '+l+'.'+(rm?' Remark: '+rm:''))},
