@@ -815,7 +815,7 @@ const PAGE={
   merch:{t:'Stock check & transfer',s:'See where the stock is, then ask the warehouse to search, order from a store, or say there is no stock. Every choice goes to the warehouse.',i:'swap',g:'blue',how:['Check stock by location','Order from the recommended store','No stock anywhere: the warehouse confirms it']},
   stock:{t:'Stock search',s:'Where is the stock right now? Search by SKU or EPC, no SWIMS file needed.',i:'stack',g:'blue',how:['Type a SKU or scan an EPC','Results appear as you type','See HQ and every store']},
   cs:{t:'Customer service',s:'Items the warehouse confirmed out of stock. Contact the customer and record what they want.',i:'chat',g:'green',how:['Contact the customer','Record their decision and the reason','Warehouse and E-commerce are told automatically']},
-  refund:{t:'Refunds',s:'Created automatically when Customer Service confirms. Amounts come from Shopify.',i:'card',g:'red',how:['Read the checks','Refund in Shopify, upload the picture','If it fails: raise it in Lark yourself']},
+  refund:{t:'Refunds',s:'Created automatically when Customer Service confirms. Amounts come from Shopify.',i:'card',g:'red',how:['Read the checks','Refund in Shopify, upload the picture','Mark as refunded: the site then checks Shopify by itself','If it fails: raise it in Lark yourself']},
   credit:{t:'Store credit',s:'Created automatically when Customer Service confirms. Amounts come from Shopify.',i:'gift',g:'slate',how:['Read the checks','Issue the store credit, upload the picture','Mark as issued, add a remark if needed']},
   investigate:{t:'Why not found',s:'The system said the item was there. Find the reason and record it. This does not hold up the order.',i:'search',g:'indigo',how:['Read the clue and tag history','Tell the warehouse where to look','Choose why it was not found and save']},
   orders:{t:'Order record',s:'Every order that could not be packed, and which department has it now.',i:'clock',g:'slate',how:['See every order and its status','Click a row for the full history','Edit or move it if plans change']},
@@ -1285,6 +1285,16 @@ function checks(c){
   r.push(c.prior?['w',`Shopify already shows a refund of ${money(c,c.prior.amount)} on this order (${c.prior.when}). Check before paying again.`]:['y','No earlier refund or store credit on this order']);
   return r;
 }
+/* what Shopify's payment record says about a refund marked done (backend, every 5 minutes) */
+function shopLine(c){const r=c.refund,k=r.shop||{};if(!r.doneIso)return '';const when=k.at?' on '+esc(stkWhen0(k.at)):'';
+  if(k.s==='ok')return `<p class="small" style="color:var(--green);margin:8px 0 0">✓ Shopify confirms ${money(c,k.amt)} refunded${when}.</p>`;
+  if(r.failAt)return '';
+  const t={wait:'Shopify is still processing this refund.',amount:`Shopify shows ${money(c,k.amt||0)} refunded, but this refund is ${money(c,r.amount)}. Please check.`,none:'No refund found in Shopify yet. Please check that it was made there.',gone:'Shopify no longer lets us read this order, so it cannot be checked.'}[k.s]||'Checking with Shopify. This takes up to 5 minutes.';
+  return `<p class="small ${k.s==='amount'||k.s==='none'?'':'mut'}" style="margin:8px 0 0${k.s==='amount'||k.s==='none'?';color:var(--amber)':''}">${t}</p>`}
+const stkWhen0=iso=>{const d=new Date(iso);return isNaN(d)?'':d.getDate()+' '+MON[d.getMonth()]+' '+d.toTimeString().slice(0,5)};
+/* red notice on every page, for people who handle refunds, until each failed refund is dealt with */
+function failBar(){if(!ROLES[S.role].tabs.includes('refund'))return '';const f=CASES.filter(c=>c.refund&&c.refund.status==='Failed'&&c.refund.failBy==='Shopify'&&(!S.me||S.me.role==='Administrator'||S.me.cty.includes(c.cty)));if(!f.length)return '';
+  return `<div class="warn row" role="alert" style="margin:0 0 14px;flex-wrap:wrap;gap:8px"><span style="flex:1;min-width:220px">⚑ Shopify reports ${f.length===1?'a failed refund':f.length+' failed refunds'}: ${f.slice(0,3).map(c=>esc(c.order)+' ('+money(c,c.refund.amount)+')').join(', ')}${f.length>3?' and '+(f.length-3)+' more':''}</span><button class="btn sm" data-act="gofail" data-id="${f[0].id}">Open</button></div>`}
 function vPay(sc){
   const mk=pays(sc),tv=sc?['Pending','Done']:['Pending','Failed','Done'];if(!tv.includes(S.rf))S.rf='Pending';
   const all=mk.filter(c=>c.refund.status===S.rf),cnt=v=>mk.filter(c=>c.refund.status===v).length;
@@ -1296,8 +1306,8 @@ function vPay(sc){
     <div class="cols"><div><h3>Customer and payment</h3>${custBlock(c)}<dl class="kv"><dt>Order total paid</dt><dd>${money(c,total(c))}</dd></dl></div>
     <div><h3>What to pay back</h3><dl class="kv"><dt>Out of stock</dt><dd class="mono">${esc(b.sku)}</dd><dt>Item price</dt><dd>${money(c,b.p*b.q)}</dd><dt>Discount share</dt><dd>${b.disc?'-'+money(c,b.disc):'none'}</dd><dt>Customer chose</dt><dd>${esc(c.cs.want)}</dd><dt>Reason</dt><dd>${esc(r.reason||'Out of stock')}</dd><dt>${sc?'Store credit':'Refund'}</dt><dd><b>${money(c,r.amount)}</b>${whole?' (whole order)':''}</dd><dt>Pay to</dt><dd>${sc?'Store credit to '+c.email:esc(c.pay)}</dd></dl></div>
     <div><h3>Checks before paying</h3><ul class="checks">${ch.map(x=>`<li class="${x[0]}">${esc(x[1])}</li>`).join('')}</ul></div></div>
-    ${r.status==='Done'?`<div class="note">Done on ${r.doneAt} by ${esc(r.by)}${r.failAt?' through Lark':''}. Remark: ${esc(r.ref)||'none'}. ${picOk(r.proof)?`<button class="linkb" data-act="viewpic" data-id="${c.id}">View picture</button>`:'No picture.'}</div>`
-    :r.status==='Failed'?`<div class="warn">⚑ Refund failed in Shopify: ${esc(r.failWhy)}. (${r.failAt}) <b>Please raise the refund request in Lark yourself.</b> Nothing is sent automatically.</div>
+    ${r.status==='Done'?`<div class="note">Done on ${r.doneAt} by ${esc(r.by)}${r.failAt?' through Lark':''}. Remark: ${esc(r.ref)||'none'}. ${picOk(r.proof)?`<button class="linkb" data-act="viewpic" data-id="${c.id}">View picture</button>`:'No picture.'}</div>${sc?'':shopLine(c)}`
+    :r.status==='Failed'?`<div class="warn">⚑ ${r.failBy==='Shopify'?'Shopify reports that this refund failed':'Refund failed in Shopify'}: ${esc(r.failWhy)}. (${r.failAt}) <b>Please raise the refund request in Lark yourself.</b> Nothing is sent automatically.</div>
       <div class="row">${up(c)}${rem(c)}<button class="btn pri" data-act="paid" data-id="${c.id}">Lark refund paid, mark as done</button></div>`
     :`${w?`<div class="warn">Possible double refund. <label style="font-weight:400"><input type="checkbox" data-act="ack" data-id="${c.id}" ${c.ack?'checked':''}> I checked Shopify and this payment is still needed</label></div>`:''}
     <div class="row">${up(c)}${rem(c)}<button class="btn pri" data-act="paid" data-id="${c.id}" ${w&&!c.ack?'disabled':''}>Mark as ${sc?'issued':'refunded'}</button></div>
@@ -1469,10 +1479,10 @@ function render(){
 
   document.querySelectorAll('#userMenu .adm').forEach(b=>b.style.display=S.role==='admin'?'':'none');
   document.querySelectorAll('#cty button').forEach(b=>{b.classList.toggle('on',b.dataset.cty===S.cty);b.style.display=!S.me||S.me.role==='Administrator'||S.me.cty.includes(b.dataset.cty)?'':'none'});
-  if(S.view&&(S.view==='profile'||S.role==='admin')){$('app').innerHTML=S.view==='profile'?vProfile():vSettings();$('fbctx').textContent='Department: '+R.name+' · Page: '+(S.view==='profile'?'My profile':'Settings');return}
+  if(S.view&&(S.view==='profile'||S.role==='admin')){$('app').innerHTML=failBar()+(S.view==='profile'?vProfile():vSettings());$('fbctx').textContent='Department: '+R.name+' · Page: '+(S.view==='profile'?'My profile':'Settings');return}
   S.view=null;const p=PAGE[S.tab];
   try{history.replaceState(null,'',`?tab=${S.tab}&cty=${S.cty}`)}catch(e){}
-  $('app').innerHTML=`<section class="banner g-${p.g}"><span class="bi">${ico(p.i,26)}</span><div><h1>${p.t}</h1><p>${p.s}</p>${p.how.length?`<div class="how">${p.how.map((s,i)=>`<span><i>${i+1}</i>${s}</span>`).join('')}</div>`:''}</div>${art(p.i)}</section>`
+  $('app').innerHTML=failBar()+`<section class="banner g-${p.g}"><span class="bi">${ico(p.i,26)}</span><div><h1>${p.t}</h1><p>${p.s}</p>${p.how.length?`<div class="how">${p.how.map((s,i)=>`<span><i>${i+1}</i>${s}</span>`).join('')}</div>`:''}</div>${art(p.i)}</section>`
     +(['stock','epc'].includes(S.tab)?'':fbar())+VIEWS[S.tab]();
   $('fbctx').textContent='Department: '+R.name+' · Page: '+p.t;
 }
@@ -1582,6 +1592,7 @@ const ACT={
     const c={id:Date.now(),cty:S.cty,brand:'iORA',order:o,date:TODAY,age:0,channel:'Online store',cust:'(from Shopify)',phone:'(from Shopify)',email:'(from Shopify)',pay:'(from Shopify)',items:[{sku:s,d:'Details come from Shopify',q:1,p:0,disc:0}],bad:0,reason:r,stage:'merch',contacts:[],ship:0,shopify:0,market:0,locs:[['Warehouse (H)',0]],inv:{status:'Open',clue:''},epc:{id:e||'(no tag scanned)',hist:[]},log:[]};
     CASES.unshift(c);log(c,'Warehouse','Reported: '+r.toLowerCase()+'.');S.form=false},
   open(c){if(!c||String(getSelection()))return false;S.cdel=null;$('modal').innerHTML=detailModal(c);return false},
+  gofail(c){S.view=null;S.cty=c.cty;S.tab='refund';S.rf='Failed';Object.assign(S.f,{brand:'',year:'',month:'',date:''})},
   viewpic(c){const h=c&&c.refund&&picOk(c.refund.proof);if(h)$('modal').innerHTML=`<div class="modal" data-act="close"><div class="card" style="max-width:900px"><div class="row"><h2 style="flex:1;font-size:19px;margin:0">${esc(c.order)}: refund picture</h2><button class="btn" data-act="close">Close</button></div><img src="${h}" alt="Refund picture" style="display:block;max-width:100%;margin:12px auto 0;border-radius:8px"></div></div>`;return false},
   close(){S.cdel=null;$('modal').innerHTML='';return false},
   cdelno(c){S.cdel=null;if(c)$('modal').innerHTML=detailModal(c);const d=$('delWhy');if(d)d.scrollIntoView({block:'center'});return false},
@@ -1617,9 +1628,9 @@ const ACT={
     Object.assign(c.cs,{by:(S.me?S.me.n:'Customer Service'),at:now(),via:d.via});c.stage='action';
     log(c,'Customer Service',`Customer confirmed by ${d.via}: ${c.cs.want.toLowerCase()}${c.refund?', '+c.refund.type.toLowerCase()+' '+money(c,c.refund.amount)+'. Reason: '+d.why.toLowerCase():''}.`);finish(c)},
   ack(c){c.ack=!c.ack},
-  paid(c){const ref=val('ref'+c.id),r=c.refund;Object.assign(r,{status:'Done',doneAt:TODAY,by:(S.me?S.me.n:'E-commerce'),ref});
+  paid(c){const ref=val('ref'+c.id),r=c.refund;delete r.shop;Object.assign(r,{status:'Done',doneAt:TODAY,doneIso:new Date().toISOString(),by:(S.me?S.me.n:'E-commerce'),ref});
     log(c,'E-commerce',`${r.type} ${money(c,r.amount)} done${r.failAt?' through Lark':''}.${ref?' Remark: '+ref+'.':''}${picOk(r.proof)?' Picture attached.':''}`);S.rf='Done';finish(c)},
-  failed(c){if(!need('fw'+c.id))return false;const r=c.refund;Object.assign(r,{status:'Failed',failWhy:val('fw'+c.id),failAt:now()});/* TEMPORARY (user, 29 Dec): nothing is connected to Lark, staff raise it themselves */log(c,'E-commerce','Refund failed in Shopify: '+r.failWhy.toLowerCase()+'. To be raised in Lark by E-commerce.');S.rf='Failed'},
+  failed(c){if(!need('fw'+c.id))return false;const r=c.refund;Object.assign(r,{status:'Failed',failWhy:val('fw'+c.id),failAt:now(),failBy:'',failTx:new Date().toISOString()});/* TEMPORARY (user, 29 Dec): nothing is connected to Lark, staff raise it themselves */log(c,'E-commerce','Refund failed in Shopify: '+r.failWhy.toLowerCase()+'. To be raised in Lark by E-commerce.');S.rf='Failed'},
   dup(c){Object.assign(c.refund,{status:'Done',doneAt:TODAY,by:(S.me?S.me.n:'E-commerce'),ref:'Already refunded earlier, not paid again'});log(c,'E-commerce','Found an earlier refund in Shopify. Closed without paying again.');S.rf='Done';finish(c)},
   closeinv(c){if(!need('iCause','iFix'))return false;Object.assign(c.inv,{status:'Closed',cause:val('iCause'),fix:val('iFix'),note:val('iNote'),at:TODAY});log(c,'Inventory',`Why not found: ${c.inv.cause.toLowerCase()}. ${c.inv.fix}.`)},
   reopen(c){c.inv.status='Open';log(c,'Inventory','Finding reopened.')},

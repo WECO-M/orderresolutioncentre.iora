@@ -301,6 +301,8 @@
   }
 
   /* ---------------- save whatever a click or a change has altered ---------------- */
+  /* refunds marked done in the last 30 days are compared with Shopify by the backend, every 5 minutes */
+  const rfCheck = c => { const r = c.refund; return r && r.type !== 'Store credit' && r.status === 'Done' && r.doneIso && Date.now() - Date.parse(r.doneIso) < 30 * 864e5 ? 'Y' : 'N'; };
   let syncing = false;
   function sync() {
     if (!entered || !S.me || syncing) return;
@@ -312,7 +314,7 @@
         if (saved.get(c.id) === j) return;
         saved.set(c.id, j); n++;
         if (TEST) return;
-        batch.set(db.collection('cases').doc(String(c.id)), { cty: c.cty, brand: c.brand || '', order: c.order || '', stage: c.stage || '', j, updatedAt: ts(), updatedBy: uid });
+        batch.set(db.collection('cases').doc(String(c.id)), { cty: c.cty, brand: c.brand || '', order: c.order || '', stage: c.stage || '', rfCheck: rfCheck(c), j, updatedAt: ts(), updatedBy: uid });
       });
       AUDIT.forEach(a => {
         if (savedAudit.has(a)) return;
@@ -476,7 +478,7 @@
   }
 
   /* shared with mnq.js (MONOLOQ daily orders) */
-  window.ORC = { post, clean, ts, TEST, json, hooks, db: () => db, uid: () => uid, safeRender, newCase, stockOf: (cty, sku) => { const c = { cty, items: [{ sku }], bad: 0 }; putStock(c); return c; }, gotTags, sync: () => sync() };
+  window.ORC = { rfCheck, post, clean, ts, TEST, json, hooks, db: () => db, uid: () => uid, safeRender, newCase, stockOf: (cty, sku) => { const c = { cty, items: [{ sku }], bad: 0 }; putStock(c); return c; }, gotTags, sync: () => sync() };
 
   /* ---------------- go ---------------- */
   if (TEST) { bootDone(); render(); }
