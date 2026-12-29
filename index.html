@@ -1032,12 +1032,20 @@ async function putPic(id,f){const say=m=>{S.upMsg[id]=m;const e=$('up'+id);if(e)
   say('Uploading…');let d;try{d=await shrinkPic(f)}catch(e){return say(e.message==='big'?'This picture is too large. Please use a smaller one.':'This picture cannot be opened. Please use a JPG or PNG.')}
   const c=get(id);if(!c||!c.refund||c.refund.status==='Done')return say('This refund is already closed.');
   const had=picOk(c.refund.proof);c.refund.proof=d;S.upMsg[id]='';log(c,'E-commerce',had?'Picture changed.':'Picture uploaded.');
-  const keep={};document.querySelectorAll('#app input[id^="ref"],#app select[id^="fw"]').forEach(e=>{keep[e.id]=e.value});if(window.ORC&&ORC.sync)ORC.sync();render();Object.keys(keep).forEach(k=>{const e=$(k);if(e)e.value=keep[k]})}
+  const keep={};document.querySelectorAll('#app input[id^="ref"],#app select[id^="fw"],#app input[id^="fw"]').forEach(e=>{keep[e.id]=e.value});if(window.ORC&&ORC.sync)ORC.sync();render();Object.keys(keep).forEach(k=>{const e=$(k);if(e){e.value=keep[k];if(e.dataset.oth!==undefined)othSync(e)}})}
 const hasFile=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files'),dropOf=e=>e.target.closest&&e.target.closest('[data-drop]');
 /* a file dropped beside the box must not replace the page */
 document.addEventListener('dragover',e=>{if(!hasFile(e))return;e.preventDefault();const b=dropOf(e);e.dataTransfer.dropEffect=b?'copy':'none';document.querySelectorAll('.drop.over').forEach(x=>{if(x!==b)x.classList.remove('over')});if(b)b.classList.add('over')});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.querySelectorAll('.drop.over').forEach(x=>x.classList.remove('over'))});
 document.addEventListener('drop',e=>{if(!hasFile(e))return;e.preventDefault();document.querySelectorAll('.drop.over').forEach(x=>x.classList.remove('over'));const b=dropOf(e),f=e.dataTransfer.files[0];if(b&&f)putPic(b.dataset.drop,f)});
+/* "Other" always needs a typed reason (user, 29 Dec): a select with data-oth gets a text box, id = select id + 'O' */
+const othBox=(id,v,x)=>`<input class="inp" id="${id}O" ${x||''} maxlength="150" placeholder="Type the reason" aria-label="Type the reason" value="${esc(v||'')}" style="margin:6px 0 0;min-width:180px">`;
+function othSync(s){const o=$(s.id+'O');if(s.value==='Other'){if(!o)s.insertAdjacentHTML('afterend',othBox(s.id));return $(s.id+'O')}
+  if(o){const n=o.nextElementSibling;if(n&&n.classList.contains('miss-t'))n.remove();o.remove()}return null}
+document.addEventListener('change',e=>{const s=e.target;if(s&&s.dataset&&s.dataset.oth!==undefined){const o=othSync(s);if(o)o.focus()}});
+const needWhy=id=>{othSync($(id));return need(id,id+'O')};
+const whyVal=id=>val(id)==='Other'?'Other: '+val(id+'O').replace(/\.+$/,''):val(id);
+const whyLow=w=>/^Other: /.test(w)?w.slice(7):w.toLowerCase();
 const TD={},TD_WAIT=2000;
 /* contact log: the choice stays after logging, for that order only (user, 29 Dec) */
 S.cvia={};document.addEventListener('change',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.cv;if(k)S.cvia[k]=e.target.value});
@@ -1267,11 +1275,11 @@ function vCS(){
         <option value="cancel" ${d.want==='cancel'?'selected':''}>Cancel the whole order</option></select></label>
       ${d.want==='exch'?`<label class="f">Exchange for (SKU search)<input data-xs="${c.id}" value="${esc(d.exch)}" placeholder="Type a SKU or item name, for example ${esc(bad(c).sku.split('-')[0])}" autocomplete="off"></label>`
       :!d.want?'':`<label class="f">Money back as<select id="dMoney" data-draft="money" data-id="${c.id}"><option value="">Select store credit or refund</option><option ${d.money==='Store credit'?'selected':''}>Store credit</option><option ${d.money==='Refund to original payment'?'selected':''}>Refund to original payment</option></select></label>
-        <label class="f">Reason for the ${kind}<select id="dWhy" data-draft="why" data-id="${c.id}"><option value="">Select the reason</option>${WHY.map(v=>`<option ${d.why===v?'selected':''}>${v}</option>`).join('')}</select></label>`}
+        <label class="f">Reason for the ${kind}<select id="dWhy" data-draft="why" data-id="${c.id}"><option value="">Select the reason</option>${WHY.map(v=>`<option ${d.why===v?'selected':''}>${v}</option>`).join('')}</select>${d.why==='Other'?othBox('dWhy',d.whyO,`data-wo="${c.id}"`):''}</label>`}
       <label class="f">Confirmed by<select id="dVia" data-draft="via" data-id="${c.id}"><option value="">Select how the customer confirmed</option>${['WhatsApp','Phone call','Email'].map(v=>`<option ${d.via===v?'selected':''}>${v}</option>`).join('')}</select></label>
     </div>
     ${d.want==='exch'?`<div id="xres" data-id="${c.id}" style="margin:2px 0 12px">${xRes(c)}</div><div class="note">Stock is from SWIMS${itemList(c.cty,brandG(bad(c).sku)).at?', as of '+stkFmt(itemList(c.cty,brandG(bad(c).sku)).at):''}, not live. The warehouse will be told to pack the item you choose. "Stores only" means it must be ordered from a store first.</div>`
-    :!d.want?'':`<div class="note">Amount worked out from Shopify: <b>${money(c,draftAmount(c))}</b>${d.money?' as '+kind:''} ${d.want==='cancel'?'(whole order)':'(price '+money(c,bad(c).p*bad(c).q)+(bad(c).disc?' less discount '+money(c,bad(c).disc):'')+')'}. ${d.why?'Reason: '+d.why.toLowerCase()+'. ':''}E-commerce gets this automatically, nobody types the amount.</div>`}
+    :!d.want?'':`<div class="note">Amount worked out from Shopify: <b>${money(c,draftAmount(c))}</b>${d.money?' as '+kind:''} ${d.want==='cancel'?'(whole order)':'(price '+money(c,bad(c).p*bad(c).q)+(bad(c).disc?' less discount '+money(c,bad(c).disc):'')+')'}. ${d.why&&d.why!=='Other'?'Reason: '+d.why.toLowerCase()+'. ':''}E-commerce gets this automatically, nobody types the amount.</div>`}
     <button class="btn pri" data-act="confirm" data-id="${c.id}">Confirm customer's decision</button>`;
   },'No customers to contact.');
 }
@@ -1311,7 +1319,7 @@ function vPay(sc){
       <div class="row">${up(c)}${rem(c)}<button class="btn pri" data-act="paid" data-id="${c.id}">Lark refund paid, mark as done</button></div>`
     :`${w?`<div class="warn">Possible double refund. <label style="font-weight:400"><input type="checkbox" data-act="ack" data-id="${c.id}" ${c.ack?'checked':''}> I checked Shopify and this payment is still needed</label></div>`:''}
     <div class="row">${up(c)}${rem(c)}<button class="btn pri" data-act="paid" data-id="${c.id}" ${w&&!c.ack?'disabled':''}>Mark as ${sc?'issued':'refunded'}</button></div>
-    ${sc?'':`<div class="row" style="margin-top:10px"><span class="mut small">Refund did not go through?</span><select id="fw${c.id}" class="inp" style="width:auto;margin:0;padding:5px 8px"><option value="">Select why it failed</option><option>Payment gateway error</option><option>Card expired or closed</option><option>Past the refund time limit</option><option>Other</option></select><button class="btn no sm" data-act="failed" data-id="${c.id}">Mark as failed</button>${w?`<button class="btn sm" data-act="dup" data-id="${c.id}">Already refunded, close without paying</button>`:''}</div>`}`}
+    ${sc?'':`<div class="row" style="margin-top:10px"><span class="mut small">Refund did not go through?</span><select id="fw${c.id}" data-oth class="inp" style="width:auto;margin:0;padding:5px 8px"><option value="">Select why it failed</option><option>Payment gateway error</option><option>Card expired or closed</option><option>Past the refund time limit</option><option>Other</option></select><button class="btn no sm" data-act="failed" data-id="${c.id}">Mark as failed</button>${w?`<button class="btn sm" data-act="dup" data-id="${c.id}">Already refunded, close without paying</button>`:''}</div>`}`}
     </div>`}).join('')||'<div class="card empty">Nothing here.</div>'}`;
 }
 
@@ -1396,7 +1404,7 @@ function detailModal(c){
   <label class="f">Note<input id="mvNote" placeholder="Optional"></label><button class="btn pri" data-act="move" data-id="${c.id}">Save change</button>`}
   <h2>History</h2>${timeline(c)}
   ${canDel()&&DEL_OK.includes(c.stage)?`<h2>Delete this order</h2><p class="small mut" style="margin-top:0">For an order the warehouse keyed in by mistake, before any refund or store credit. It is removed for everyone and written to the History log.</p>
-  <div class="row" style="flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1;min-width:220px">Reason<select id="delWhy"><option value="">Select the reason</option><option>Entered by mistake</option><option>Wrong order number</option><option>Duplicate entry</option><option>Item was found and packed</option><option>Other</option></select></label>${S.cdel===c.id?'':`<button class="btn no" data-act="cdel" data-id="${c.id}">Delete this order</button>`}</div>
+  <div class="row" style="flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1;min-width:220px">Reason<select id="delWhy" data-oth><option value="">Select the reason</option><option>Entered by mistake</option><option>Wrong order number</option><option>Duplicate entry</option><option>Item was found and packed</option><option>Other</option></select></label>${S.cdel===c.id?'':`<button class="btn no" data-act="cdel" data-id="${c.id}">Delete this order</button>`}</div>
   ${S.cdel===c.id?`<div class="m-err del-warn" style="margin-top:12px;padding:14px 16px"><b>Delete ${esc(c.order)} permanently?</b><br>This cannot be undone. The order, its items and its history are removed from the dashboard for everyone. Shopify is not changed. Your name, the reason and the time are written to the History log.<div class="row" style="margin-top:12px;gap:8px"><button class="btn no" data-act="cdel" data-id="${c.id}">Yes, delete permanently</button><button class="btn" data-act="cdelno" data-id="${c.id}">Cancel</button></div></div>`:''}`:''}</div></div>`;
 }
 
@@ -1596,7 +1604,7 @@ const ACT={
   viewpic(c){const h=c&&c.refund&&picOk(c.refund.proof);if(h)$('modal').innerHTML=`<div class="modal" data-act="close"><div class="card" style="max-width:900px"><div class="row"><h2 style="flex:1;font-size:19px;margin:0">${esc(c.order)}: refund picture</h2><button class="btn" data-act="close">Close</button></div><img src="${h}" alt="Refund picture" style="display:block;max-width:100%;margin:12px auto 0;border-radius:8px"></div></div>`;return false},
   close(){S.cdel=null;$('modal').innerHTML='';return false},
   cdelno(c){S.cdel=null;if(c)$('modal').innerHTML=detailModal(c);const d=$('delWhy');if(d)d.scrollIntoView({block:'center'});return false},
-  cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){if(!need('delWhy'))return false;S.cdelWhy=$('delWhy').value;S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=S.cdelWhy;sw.disabled=true}const wb=document.querySelector('#modal .del-warn');if(wb)wb.scrollIntoView({block:'center'});return false}
+  cdel(c){if(!c||!canDel()||!DEL_OK.includes(c.stage))return false;if(S.cdel!==c.id){if(!needWhy('delWhy'))return false;S.cdelWhy=whyVal('delWhy');const pick=val('delWhy'),typed=$('delWhyO')?val('delWhyO'):'';S.cdel=c.id;$('modal').innerHTML=detailModal(c);const sw=$('delWhy');if(sw){sw.value=pick;sw.disabled=true;const o=othSync(sw);if(o){o.value=typed;o.disabled=true}}const wb=document.querySelector('#modal .del-warn');if(wb)wb.scrollIntoView({block:'center'});return false}
     const why=S.cdelWhy||'Entered by mistake';CASES.splice(CASES.indexOf(c),1);AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x:'Deleted this order permanently ('+why+'). Item '+(bad(c)?bad(c).sku:'')+', was at: '+STAGE[c.stage].t+'.',o:c.order,cty:c.cty});S.cdel=null;$('modal').innerHTML=''},
   sel(c){S.sel[S.tab]=c.id},
   tosearch(c){const l=val('loc');if(!need('loc'))return false;const rm=val('mdRem');c.mdOos=false;c.searchLoc=l;c.mdRemark='Look in '+l+'.'+(rm?' '+rm:'');c.stage='search';log(c,'Merchandiser','Asked warehouse to search '+l+'.'+(rm?' Remark: '+rm:''))},
@@ -1621,16 +1629,17 @@ const ACT={
   packed(c){c.shipped=true;log(c,'Warehouse','Packed and sent.');finish(c)},
   contact(c){const x=val('cvia');if(!need('cvia'))return false;c.contacts.push({t:now(),x});log(c,'Customer Service','Contact attempt: '+x.toLowerCase()+'.')},
   confirm(c){const d=c.draft,b=bad(c),rest=c.items.length-1;
-    if(!d.want||!d.via||(d.want!=='exch'&&(!d.money||!d.why))){need('dWant','dMoney','dWhy','dVia');return false}
+    if(!d.want||!d.via||(d.want!=='exch'&&(!d.money||!d.why||(d.why==='Other'&&!(d.whyO||'').trim())))){need('dWant','dMoney','dWhy','dWhyO','dVia');return false}
+    const why=d.why==='Other'?'Other: '+d.whyO.trim().replace(/\.+$/,''):d.why;
     if(d.want==='exch'){d.exch=d.exch.trim().toUpperCase();const L=itemList(c.cty,brandG(b.sku)),x=L.items.find(y=>y.sku===d.exch);d.xerr=!d.exch?'Choose an item first.':L.st==='ok'&&!x?'This SKU has no stock in SWIMS. Choose an item from the list.':'';if(d.xerr)return;c.cs={want:'Exchange for another item',exch:d.exch};c.needShip=true;c.whTask=`Pack exchange item ${d.exch} instead of ${b.sku}${rest?`, with the other ${rest} item${rest>1?'s':''}`:''}.${x&&x.h<1?' SWIMS shows none in H: order it from a store first.':''}`}
-    else if(d.want==='rest'){c.cs={want:'Remove this item, send the rest'};c.needShip=rest>0;c.whTask=`Send WITHOUT ${b.sku}. Pack the other ${rest} item${rest>1?'s':''}.`;c.refund={type:d.money,amount:line(b),status:'Pending',reason:d.why}}
-    else{c.cs={want:'Cancel the whole order'};c.needShip=rest>0;c.whTask='Order cancelled. Do not send. Put the other item'+(rest>1?'s':'')+' back to stock.';c.refund={type:d.money,amount:total(c),status:'Pending',reason:d.why}}
+    else if(d.want==='rest'){c.cs={want:'Remove this item, send the rest'};c.needShip=rest>0;c.whTask=`Send WITHOUT ${b.sku}. Pack the other ${rest} item${rest>1?'s':''}.`;c.refund={type:d.money,amount:line(b),status:'Pending',reason:why}}
+    else{c.cs={want:'Cancel the whole order'};c.needShip=rest>0;c.whTask='Order cancelled. Do not send. Put the other item'+(rest>1?'s':'')+' back to stock.';c.refund={type:d.money,amount:total(c),status:'Pending',reason:why}}
     Object.assign(c.cs,{by:(S.me?S.me.n:'Customer Service'),at:now(),via:d.via});c.stage='action';
-    log(c,'Customer Service',`Customer confirmed by ${d.via}: ${c.cs.want.toLowerCase()}${c.refund?', '+c.refund.type.toLowerCase()+' '+money(c,c.refund.amount)+'. Reason: '+d.why.toLowerCase():''}.`);finish(c)},
+    log(c,'Customer Service',`Customer confirmed by ${d.via}: ${c.cs.want.toLowerCase()}${c.refund?', '+c.refund.type.toLowerCase()+' '+money(c,c.refund.amount)+'. Reason: '+whyLow(why):''}.`);finish(c)},
   ack(c){c.ack=!c.ack},
   paid(c){const ref=val('ref'+c.id),r=c.refund;delete r.shop;Object.assign(r,{status:'Done',doneAt:TODAY,doneIso:new Date().toISOString(),by:(S.me?S.me.n:'E-commerce'),ref});
     log(c,'E-commerce',`${r.type} ${money(c,r.amount)} done${r.failAt?' through Lark':''}.${ref?' Remark: '+ref+'.':''}${picOk(r.proof)?' Picture attached.':''}`);S.rf='Done';finish(c)},
-  failed(c){if(!need('fw'+c.id))return false;const r=c.refund;Object.assign(r,{status:'Failed',failWhy:val('fw'+c.id),failAt:now(),failBy:'',failTx:new Date().toISOString()});/* TEMPORARY (user, 29 Dec): nothing is connected to Lark, staff raise it themselves */log(c,'E-commerce','Refund failed in Shopify: '+r.failWhy.toLowerCase()+'. To be raised in Lark by E-commerce.');S.rf='Failed'},
+  failed(c){if(!needWhy('fw'+c.id))return false;const r=c.refund;Object.assign(r,{status:'Failed',failWhy:whyVal('fw'+c.id),failAt:now(),failBy:'',failTx:new Date().toISOString()});/* TEMPORARY (user, 29 Dec): nothing is connected to Lark, staff raise it themselves */log(c,'E-commerce','Refund failed in Shopify: '+whyLow(r.failWhy)+'. To be raised in Lark by E-commerce.');S.rf='Failed'},
   dup(c){Object.assign(c.refund,{status:'Done',doneAt:TODAY,by:(S.me?S.me.n:'E-commerce'),ref:'Already refunded earlier, not paid again'});log(c,'E-commerce','Found an earlier refund in Shopify. Closed without paying again.');S.rf='Done';finish(c)},
   closeinv(c){if(!need('iCause','iFix'))return false;Object.assign(c.inv,{status:'Closed',cause:val('iCause'),fix:val('iFix'),note:val('iNote'),at:TODAY});log(c,'Inventory',`Why not found: ${c.inv.cause.toLowerCase()}. ${c.inv.fix}.`)},
   reopen(c){c.inv.status='Open';log(c,'Inventory','Finding reopened.')},
@@ -1697,6 +1706,7 @@ setInterval(()=>{if(S.lm!=='code'||!S.cg||S.cg.busy)return;const el=$('otpLeft')
   const a=document.activeElement;if(!a||a===document.body){const f=[...document.querySelectorAll('.otp-d')].find(x=>!x.value)||document.querySelector('.otp-d:last-child');f&&f.focus()}},1000);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('wh-row'))e.target.click()});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const fm=e.target.closest&&e.target.closest('form[data-form]');if(!fm)return;e.preventDefault();if(ACT[fm.dataset.form]()!==false)render()});
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.wo,c=k&&get(k);if(c&&c.draft)c.draft.whyO=e.target.value});
 document.addEventListener('input',e=>{const ue=e.target.dataset&&e.target.dataset.ue;if(ue&&S.ued&&e.target.tagName==='INPUT'){S.ued[ue]=e.target.value;return}const x=e.target.dataset&&e.target.dataset.xs;if(x){const c=get(x);c.draft.exch=e.target.value;c.draft.xerr='';$('xres').innerHTML=xRes(c);return}
   const k=e.target.dataset&&e.target.dataset.live;if(k){S[k]=e.target.value;$('res-'+k).innerHTML=finderRes(k)}});
 
