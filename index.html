@@ -917,7 +917,9 @@ const log=(c,w,x)=>{c.log.push({t:now(),w,x});AUDIT.unshift({t:now(),w,n:meName(
 const sysLog=x=>AUDIT.unshift({t:now(),w:ROLES[S.role].name,n:meName(ROLES[S.role].name),x,o:'',cty:''});
 const mask=e=>{const p=String(e||'').split('@');return p[0]?p[0][0]+'***@'+(p[1]||''):''};
 const ctyName=c=>c==='SG'?'Singapore':'Malaysia';
-const access=u=>u.role==='Administrator'?'Everything':[(u.cty.join(' + ')||'no country'),u.allB?'all brands':(u.br.join(', ')||'no brand'),u.allS?'all stores':u.st.length+' store'+(u.st.length===1?'':'s')].join(' · ');
+/* always the same order, whatever was ticked first */
+const inOrder=(l,o)=>[...l].sort((a,b)=>(o.indexOf(a)+1||99)-(o.indexOf(b)+1||99));
+const access=u=>u.role==='Administrator'?'Everything':[(inOrder(u.cty,['SG','MY']).join(' + ')||'no country'),u.allB?'all brands':(inOrder(u.br,BRANDS).join(', ')||'no brand'),u.allS?'all stores':u.st.length+' store'+(u.st.length===1?'':'s')].join(' · ');
 function genPw(){const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789',r=new Uint32Array(12);crypto.getRandomValues(r);return [...r].map(x=>a[x%a.length]).join('')}
 function waiting(c){
   if(c.stage==='action'){const a=[];if(c.needShip&&!c.shipped)a.push('Warehouse');if(c.refund&&c.refund.status!=='Done')a.push('E-commerce');return a.join(' + ')}
