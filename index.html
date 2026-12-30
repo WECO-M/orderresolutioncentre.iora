@@ -1514,7 +1514,7 @@ function gate(t,x,i,c){S.lm='gate';S.gate={t,x,i,c}}
 function checkGates(u){
   if(u.locked)return gate('Account locked','An administrator has locked this account. Contact them if that is a mistake.','shield','red');
   if(!u.active)return gate('Account inactive','This account is switched off. An administrator can reactivate it under Settings → Users.','shield','grey');
-  if(u.ev===false&&u.em!==OWNER){S.lm='code';S.cg={u,code:'',sent:0,tries:0,exp:0,err:'',ok:''};ACT.cgsend(null,null,true);return}
+  if(u.ev===false&&!u.owner){S.lm='code';S.cg={u,code:'',sent:0,tries:0,exp:0,err:'',ok:''};ACT.cgsend(null,null,true);return}
   if(!RKEY[u.role])return gate('Waiting for approval',`You are signed in as ${mask(u.em)}. An administrator needs to give you a role before you can see the Order Resolution Centre.`,'clock','amber');
   if(u.role!=='Administrator'&&!u.cty.length)return gate('No country access yet','Ask an administrator to tick Singapore and/or Malaysia for your account.','clock','amber');
   enterAs(RKEY[u.role],u)}

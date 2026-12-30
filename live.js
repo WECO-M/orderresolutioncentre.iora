@@ -142,8 +142,9 @@
     const base = { name: signupName || (user.email || '').split('@')[0], email: (user.email || '').toLowerCase(), color: '#14213d',
       countries: [], allBrands: true, brands: [], allStores: true, stores: [], active: true, locked: false, emailVerified: false, createdAt: ts() };
     const ref = db.collection('users').doc(user.uid);
-    try { await ref.set(Object.assign({}, base, { status: 'approved', role: 'Administrator', owner: true, countries: ['SG', 'MY'] })); }
-    catch (e) { await ref.set(Object.assign({}, base, { status: 'pending', role: 'Pending' })); }
+    // Always pending. Never try "owner" here: the page would believe it before the database refuses, and skip the email code (30 Dec bug).
+    // A transaction reaches the page only after the database has accepted it, so a refused sign-up cannot show or repeat anything.
+    await db.runTransaction(async t => { const s = await t.get(ref); if (!s.exists) t.set(ref, Object.assign({}, base, { status: 'pending', role: 'Pending' })); });
   }
   function profileArrived(p) {
     me = p; const u = toUser(uid, p);
