@@ -869,6 +869,9 @@ const autoOpen=s=>{const d=saleDays(scode(s));return d==null||d<=30};
 const storeOpen=s=>{const o=SOVR[scode(s)];return o?o==='open':autoOpen(s)};
 const BR_OV={}; /* brand = code prefix; checked in BQ 7 Dec: JTK sells JF (JUBA) items, so JTK = JUBA */
 const storeBrand=k=>BR_OV[k]||(k.length<2?'sample':({A:'iORA',B:'LALU',S:'SANS',T:'TRT',M:'MONOLOQ',J:'JUBA'}[k[0]]||''));
+/* 30 Dec, user: an item only shows stores of its own brand. LALU (B) sells in iORA stores; JUBA (J) in iORA + JUBA stores (stock checked in SWIMS). Unknown item or store code = shown. */
+const itemStores=c=>{const it=bad(c)||{},m=String(it.sku||'').trim().toUpperCase().match(/^([ABJSTM])[A-Z]/);return m?{A:['iORA'],B:['iORA'],J:['iORA','JUBA'],S:['SANS'],T:['TRT'],M:['MONOLOQ']}[m[1]]:({iORA:['iORA'],'SANS & SANS':['SANS'],TRT:['TRT'],MONOLOQ:['MONOLOQ']}[c.brand]||null)};
+const ownStore=(c,s)=>{const w=itemStores(c),k=storeBrand(scode(s));return !w||!k||k==='sample'||w.includes(k)};
 function vStoresSet(){const rows=['SG','MY'].flatMap(c=>STORES[c].map(x=>[c,x])),nOpen=rows.filter(r=>storeOpen(r[1])).length;
   const fmt=k=>{const v=LASTSALE[k],d=saleDays(k);return d==null?'<span class="mut">unknown</span>':d>=999?'<span class="mut">none in 30 days</span>':(typeof v==='string'?esc(v)+' · ':'')+(d<=0?'today':d===1?'1 day ago':d+' days ago')};
   return `<p class="sub">A store is <b>closed automatically</b> when it has had no POS sale for 30 days (from BigQuery, POS receipts). You can override it here. Closed stores are hidden from "Stock by location", the recommended store and the store tick boxes. Every change goes to the history log.</p>
@@ -900,11 +903,11 @@ const money=(c,v)=>cur(c)+Number(v).toFixed(2);
 const line=it=>it.p*it.q-(it.disc||0);
 const total=c=>c.items.reduce((a,i)=>a+line(i),0)+(c.ship||0);
 const bad=c=>c.items[c.bad];
-const iso=c=>{const p=c.date.split(' ');return '2026-'+String(MON.indexOf(p[1])+1).padStart(2,'0')+'-'+p[0].padStart(2,'0')};
+const iso=c=>{const p=c.date.split(' '),r=new Date(c.rep||NaN),n=new Date();let y=n.getFullYear();if(!isNaN(r))y=r.getFullYear();else if(new Date(y,MON.indexOf(p[1]),+p[0])>+n+864e5)y--;return y+'-'+String(MON.indexOf(p[1])+1).padStart(2,'0')+'-'+p[0].padStart(2,'0')};
 const mine0=()=>CASES.filter(c=>c.cty===S.cty);
 const mine=()=>{const f=S.f;return mine0().filter(c=>(!f.brand||c.brand===f.brand)&&(!f.year||iso(c).startsWith(f.year))&&(!f.month||iso(c).slice(5,7)===f.month)&&(!f.date||iso(c)===f.date))
   .sort((x,y)=>f.sort==='brand'?x.brand.localeCompare(y.brand)||iso(y).localeCompare(iso(x)):f.sort==='old'?iso(x).localeCompare(iso(y)):iso(y).localeCompare(iso(x)))};
-const TODAY=new Date().getDate()+' '+MON[new Date().getMonth()];const now=()=>TODAY+' '+new Date().toTimeString().slice(0,5);
+const dayStr=()=>{const d=new Date();return d.getDate()+' '+MON[d.getMonth()]};let TODAY=dayStr();const now=()=>(TODAY=dayStr())+' '+new Date().toTimeString().slice(0,5);
 const whoName=w=>w==='System'?'Automatic':(USERS.find(u=>u.role===w)||{}).n||'';
 const chip=(t,c)=>`<span class="chip k-${c}">${esc(t)}</span>`;
 const stageChip=c=>chip(STAGE[c.stage].t,STAGE[c.stage].c);
@@ -938,7 +941,7 @@ const canSeeCustomer=()=>true;
 const seg=(k,vals)=>`<div class="seg">${vals.map(v=>`<button class="${S[k]===v[0]?'on':''}" data-set="${k}" data-v="${v[0]}">${v[1]}</button>`).join('')}</div>`;
 function fbar(){const f=S.f,sel=(k,o)=>`<select data-f="${k}" aria-label="${k}">${o.map(v=>`<option value="${v[0]}" ${f[k]===v[0]?'selected':''}>${v[1]}</option>`).join('')}</select>`;
   const on=[f.brand,f.year,f.month,f.date].filter(Boolean).length;
-  return `<div class="fbar ${S.fopen?'open':''}"><button class="btn sm ftog" data-act="ftog">Filter and sort${on?' ('+on+' on)':''} ${S.fopen?'▴':'▾'}</button><b class="small">Filter</b>${sel('brand',[['','All brands'],...BRANDS.map(b=>[b,b])])}<select data-fcty aria-label="Region">${['SG','MY'].filter(c=>!S.me||S.me.role==='Administrator'||S.me.cty.includes(c)).map(c=>`<option value="${c}" ${S.cty===c?'selected':''}>${ctyName(c)}</option>`).join('')}</select>${sel('year',[['','All years'],['2026','2026'],['2025','2025']])}${sel('month',[['','All months'],...MON.map((m,i)=>[String(i+1).padStart(2,'0'),m])])}<input type="date" data-f="date" value="${f.date}" title="Exact date" aria-label="Date"><b class="small" style="margin-left:8px">Sort</b>${sel('sort',[['new','Newest first'],['old','Oldest first'],['brand','Brand A to Z']])}${f.brand||f.year||f.month||f.date?'<button class="btn sm" data-act="clearf">Clear filters</button>':''}</div>`}
+  return `<div class="fbar ${S.fopen?'open':''}"><button class="btn sm ftog" data-act="ftog">Filter and sort${on?' ('+on+' on)':''} ${S.fopen?'▴':'▾'}</button><b class="small">Filter</b>${sel('brand',[['','All brands'],...BRANDS.map(b=>[b,b])])}<select data-fcty aria-label="Region">${['SG','MY'].filter(c=>!S.me||S.me.role==='Administrator'||S.me.cty.includes(c)).map(c=>`<option value="${c}" ${S.cty===c?'selected':''}>${ctyName(c)}</option>`).join('')}</select>${sel('year',[['','All years'],...[0,1].map(i=>{const y=String(new Date().getFullYear()-i);return [y,y]})])}${sel('month',[['','All months'],...MON.map((m,i)=>[String(i+1).padStart(2,'0'),m])])}<input type="date" data-f="date" value="${f.date}" title="Exact date" aria-label="Date"><b class="small" style="margin-left:8px">Sort</b>${sel('sort',[['new','Newest first'],['old','Oldest first'],['brand','Brand A to Z']])}${f.brand||f.year||f.month||f.date?'<button class="btn sm" data-act="clearf">Clear filters</button>':''}</div>`}
 
 /* ============ pages ============ */
 function vOverview(){
@@ -1137,14 +1140,14 @@ function stkFmt(t){return t?new Date(t).toLocaleString('en-GB',{day:'numeric',mo
 const stkWhen=c=>c.stk==='ok'?stkFmt(c.stkAt):'';
 const stkOld=c=>c.stk==='ok'&&Date.now()-Date.parse(c.stkAt)>36*36e5;
 /* order from any open store of the country, also when the stock numbers are missing or late */
-function storePick(c){const o=locOrder(c),r=recIdx(c),got=new Set(o.st.map(i=>scode(c.locs[i][0]))),oth=(STORES[c.cty]||[]).filter(s=>storeOpen(s)&&!got.has(scode(s)));
+function storePick(c){const o=locOrder(c),r=recIdx(c),got=new Set(o.st.map(i=>scode(c.locs[i][0]))),oth=(STORES[c.cty]||[]).filter(s=>storeOpen(s)&&ownStore(c,s)&&!got.has(scode(s)));
   return `<div class="row" style="flex-wrap:wrap;align-items:flex-end;margin-top:12px"><label class="f" style="margin:0;flex:0 1 360px">Order from a store<select id="trStore"><option value="">Choose a store</option>${o.st.length?`<optgroup label="With stock">${o.st.map(i=>`<option value="${esc(c.locs[i][0])}">${esc(c.locs[i][0])} · ${c.locs[i][1]} pcs${i===r?' · recommended':''}</option>`).join('')}</optgroup>`:''}<optgroup label="${c.stk==='ok'?'No stock in SWIMS':'Stock not known'}">${oth.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</optgroup></select></label><button class="btn" data-act="trpick" data-id="${c.id}">I've ordered from this store</button></div>${S.trErr===c.id?'<div class="m-err">Choose a store first.</div>':''}`}
-function recIdx(c){const need=bad(c).q;let best=-1,bs=null;c.locs.forEach((l,i)=>{if(!isStore(l[0])||l[1]<1||!storeOpen(l[0]))return;const ok=l[1]>=need?1:0,s=sold30(c,l[0]),sc=S.rec==='sales'?[ok,-s,l[1]]:[ok,l[1],-s];
+function recIdx(c){const need=bad(c).q;let best=-1,bs=null;c.locs.forEach((l,i)=>{if(!isStore(l[0])||l[1]<1||!storeOpen(l[0])||!ownStore(c,l[0]))return;const ok=l[1]>=need?1:0,s=sold30(c,l[0]),sc=S.rec==='sales'?[ok,-s,l[1]]:[ok,l[1],-s];
   if(!bs){best=i;bs=sc;return}for(let k=0;k<3;k++){if(sc[k]>bs[k]){best=i;bs=sc;break}if(sc[k]<bs[k])break}});return best}
 /* 7 Dec (user): show the warehouse + the 3 best stores; the rest behind "View more". Order = same ranking as the recommendation, stores without stock last. */
 const LOC_TOP=3;
 function locOrder(c){const need=bad(c).q,sc=l=>{const ok=l[1]>=need?1:0,s=sold30(c,l[0]);return S.rec==='sales'?[l[1]>0?1:0,ok,-s,l[1]]:[l[1]>0?1:0,ok,l[1],-s]};
-  const idx=c.locs.map((l,i)=>i),wh=idx.filter(i=>!isStore(c.locs[i][0])),st=idx.filter(i=>isStore(c.locs[i][0])&&storeOpen(c.locs[i][0]));
+  const idx=c.locs.map((l,i)=>i),wh=idx.filter(i=>!isStore(c.locs[i][0])),st=idx.filter(i=>isStore(c.locs[i][0])&&storeOpen(c.locs[i][0])&&ownStore(c,c.locs[i][0]));
   st.sort((a,b)=>{const x=sc(c.locs[a]),y=sc(c.locs[b]);for(let k=0;k<x.length;k++)if(x[k]!==y[k])return y[k]-x[k];return a-b});return {wh,st}}
 function distTable(c,btn){const r=recIdx(c),o=locOrder(c),open=S.moreLocs===c.id,shown=wh=>wh.concat(open?o.st:o.st.slice(0,LOC_TOP)),rest=o.st.length-LOC_TOP;
   return `<div class="row" style="margin:14px 0 8px"><h2 style="margin:0;flex:1">Stock by location <span class="mut small">${c.stk==='ok'?'SWIMS, as of '+stkWhen(c):''}</span></h2><span class="small mut">Recommend the store with</span>${seg('rec',[['qty','highest quantity'],['sales','lowest sales']])}</div>
@@ -1204,7 +1207,7 @@ FIND.sq={custom:q=>{
   const o=mine0().find(c=>hasTag(c)&&c.epc.id.toLowerCase()===q);if(o)q=String(bad(o).sku).toLowerCase();
   const L=itemList(S.cty,'ISTM');if(L.st!=='ok')return `<div class="card"><p class="mut" style="margin:0">${L.st==='load'?'Loading the item list…':'The item list is not available right now. Please try again later.'}</p></div>`;
   const hit=itemFind(L.items,q,13),one=hit.length===1?hit[0]:hit.find(x=>x.sku.toLowerCase()===q);
-  if(one){const c=stockCase(S.cty,one.sku);return `<div class="card"><div class="row"><h2 style="margin:0;flex:1;font-size:18px" class="mono">${esc(one.sku)}</h2>${c.stk==='ok'?chip('Total '+c.locs.filter(l=>!isStore(l[0])||storeOpen(l[0])).reduce((a,l)=>a+l[1],0)+' pcs','blue'):''}</div><p class="mut" style="margin:4px 0 0">${esc(one.d)}${one.p?' · SWIMS price '+money({cty:S.cty},one.p):''}</p>${distTable(c,false)}<p class="small mut" style="margin-bottom:0">To order stock for a customer's order, open the order in "Stock check & transfer".</p></div>`}
+  if(one){const c=stockCase(S.cty,one.sku);return `<div class="card"><div class="row"><h2 style="margin:0;flex:1;font-size:18px" class="mono">${esc(one.sku)}</h2>${c.stk==='ok'?chip('Total '+c.locs.filter(l=>!isStore(l[0])||(storeOpen(l[0])&&ownStore(c,l[0]))).reduce((a,l)=>a+l[1],0)+' pcs','blue'):''}</div><p class="mut" style="margin:4px 0 0">${esc(one.d)}${one.p?' · SWIMS price '+money({cty:S.cty},one.p):''}</p>${distTable(c,false)}<p class="small mut" style="margin-bottom:0">To order stock for a customer's order, open the order in "Stock check & transfer".</p></div>`}
   if(!hit.length)return `<div class="card"><p class="mut" style="margin:0">No stock in ${ctyName(S.cty)} for that. Check the spelling of the SKU or name.</p></div>`;
   return `<div class="card tw" style="padding:4px"><table><thead><tr><th>Item</th><th class="num">HQ warehouse</th><th class="num">Open stores</th><th></th></tr></thead><tbody>${hit.slice(0,12).map(x=>`<tr><td><span class="mono">${esc(x.sku)}</span><br><span class="small mut">${esc(x.d)}</span></td><td class="num"><b>${x.h}</b></td><td class="num"><b>${x.s}</b></td><td><button class="btn sm" data-act="find" data-k="sq" data-v="${esc(x.sku)}">See stores</button></td></tr>`).join('')}</tbody></table></div>${hit.length>12?'<p class="small mut">More items match. Type more of the SKU or name.</p>':''}`}};
 function vStock(){const f=FIND.sq,h=finder('sq','SKU or item name, for example AFKS0014757JS or knit top',c=>[bad(c).sku],()=>'',f);return h}
@@ -1474,6 +1477,8 @@ function authBox(){const m=S.lm,f=S.lf,msg=`${S.lmsg?`<div class="m-err">${esc(S
 
 /* ============ render ============ */
 const VIEWS={orders:vOrders,overview:vOverview,warehouse:vWarehouse,merch:vMerch,stock:vStock,cs:vCS,refund:()=>vPay(false),credit:()=>vPay(true),investigate:vInvestigate,epc:vEpc};
+function hello(){TODAY=dayStr();$('hello').innerHTML=`${ROLES[S.role].name}<span>${S.cty==='SG'?'Singapore':'Malaysia'} · ${TODAY} ${new Date().getFullYear()}</span>`}
+setInterval(()=>{if(TODAY!==dayStr())hello()},60000);
 function render(){
   const R=ROLES[S.role];if(!R.tabs.includes(S.tab))S.tab=R.tabs[0];
   document.body.classList.toggle('out',S.out);
@@ -1484,7 +1489,7 @@ function render(){
     <button class="tog" data-act="mini" title="${S.mini?'Show the menu names':'Minimise the menu'}" aria-label="${S.mini?'Show the menu names':'Minimise the menu'}">${S.mini?'»':'«'}</button><div class="cap">${R.name}</div>`
     +R.tabs.map(t=>`<a class="nav ${!S.view&&S.tab===t?'on':''}" href="?tab=${t}&cty=${S.cty}" data-tab="${t}" title="${PAGE[t].t}"><span class="ni c-${PAGE[t].g}">${ico(PAGE[t].i,16)}</span><span class="lbl">${PAGE[t].t}</span>${n[t]?`<span class="n">${n[t]}</span>`:''}</a>`).join('')
     +`<div class="foot" id="syncFoot">Saved online</div>`;
-  $('hello').innerHTML=`${R.name}<span>${S.cty==='SG'?'Singapore':'Malaysia'} · ${TODAY} 2026</span>`;
+  hello();
   const ini=$('ini');ini.textContent=myIni();ini.style.background=avBg(S.color);ini.classList.toggle('av-owner',S.color===OWNER_COL);$('urole').textContent=R.name;$('uname').textContent=S.me?S.me.n:'';
 
   document.querySelectorAll('#userMenu .adm').forEach(b=>b.style.display=S.role==='admin'?'':'none');

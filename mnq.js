@@ -86,13 +86,13 @@
     return ['To check', 'amber', 'md'];
   }
   const storesFor = cty => { const all = (STORES[cty] || []).filter(storeOpen).map(scode); const m = all.filter(k => k[0] === 'M');
-    return [COMBO[cty]].concat(m.filter(k => k !== COMBO[cty]), all.filter(k => k[0] !== 'M')).filter((k, j, a) => k && a.indexOf(k) === j); };
+    return [COMBO[cty]].concat(m).filter((k, j, a) => k && a.indexOf(k) === j); };   // MONOLOQ stores only (30 Dec, user)
 
   /* ---------- SWIMS stock beside each item (daily feed) ---------- */
   const qtyAt = (c, k) => { const l = c.locs.find(x => x[0] !== 'Warehouse (H)' && scode(x[0]) === k); return l ? l[1] : 0; };
   function stockCell(o, it) {
     const c = O.stockOf(o.cty, it.sku); if (c.stk !== 'ok') return '<span class="mut">' + (c.stk === 'load' ? '…' : '–') + '</span>';
-    const k = COMBO[o.cty], oth = c.locs.slice(1).filter(l => scode(l[0]) !== k && storeOpen(l[0]) && l[1] > 0), n = oth.reduce((a, l) => a + l[1], 0);
+    const k = COMBO[o.cty], oth = c.locs.slice(1).filter(l => scode(l[0]) !== k && scode(l[0])[0] === 'M' && storeOpen(l[0]) && l[1] > 0), n = oth.reduce((a, l) => a + l[1], 0);
     return `<span style="white-space:nowrap">H <b>${c.locs[0][1]}</b> · ${k} <b>${qtyAt(c, k)}</b></span><br><span class="small mut" title="${esc(oth.map(l => l[0] + ': ' + l[1]).join(', '))}">other stores ${n}</span>`;
   }
   function storeOpts(o, it) {
